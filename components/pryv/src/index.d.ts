@@ -1199,6 +1199,13 @@ declare module 'pryv' {
        * `authRequest.actAsManagedOnly`; absent otherwise.
        */
       actAsManagedOnly?: true;
+      /**
+       * Echoed in its stored form (texts trimmed, `logoUri` dropped when its
+       * host is not allowed) only by a core that stored
+       * `authRequest.requesterDisplay`; absent from an older core or when the
+       * platform does not show declared names.
+       */
+      requesterDisplay?: AuthRequesterDisplay;
     }>;
     /**
      * Poll an access request once, by its full poll URL (recommended) or its
@@ -1310,6 +1317,34 @@ declare module 'pryv' {
     accessName?: string;
   };
 
+  /** A text, or texts by language code (`en`, `fr`, `de-CH`). */
+  export type AuthLocalizedText = string | { [languageCode: string]: string };
+
+  /**
+   * How the auth page may name the requesting app when the platform's app
+   * catalog does not know its `requestingAppId` (`authRequest.requesterDisplay`).
+   * The page shows it as self-declared: with the app id and a "not verified"
+   * note, never in place of a catalog entry, and not when it repeats the
+   * catalog name of another app. Not kept on the created access.
+   *
+   * A malformed value (wrong shape, a text too long or with control
+   * characters, a logo that is not https) is refused with
+   * `400 invalid-parameters`. A core that predates it, or a platform that
+   * does not show declared names, ignores it: no echo.
+   */
+  export type AuthRequesterDisplay = {
+    /** 1 to 64 characters per text, no newline or control characters. */
+    name: AuthLocalizedText;
+    /**
+     * https URL (at most 2048 characters, no user information, no fragment).
+     * Shown only when its host is on the platform's `access:logoHosts` list;
+     * otherwise dropped and missing from the echo.
+     */
+    logoUri?: string;
+    /** One line, 1 to 140 characters per text, shown in a fixed, attributed frame. */
+    purpose?: AuthLocalizedText;
+  };
+
   /** An invite as the core echoes it back, with its defaults filled in. */
   export type AuthCmcInvite = {
     capabilityUrl: string;
@@ -1384,6 +1419,8 @@ declare module 'pryv' {
       cmcInvites?: AuthCmcInvite[];
       /** Present only when the request carried `actAsManagedOnly: true` and the core understood it. */
       actAsManagedOnly?: true;
+      /** Present only when the request carried `requesterDisplay` and the core stored it (stored form). */
+      requesterDisplay?: AuthRequesterDisplay;
       requestingAppId: string;
       returnURL?: string | null;
       serviceInfo?: ServiceInfo;
@@ -1474,6 +1511,7 @@ declare module 'pryv' {
     consent?: AuthRequestConsentForm;
     cmcInvites?: AuthCmcInvite[];
     actAsManagedOnly?: true;
+    requesterDisplay?: AuthRequesterDisplay;
     lang?: string;
     returnURL?: string;
     clientData?: KeyValue;
@@ -1569,6 +1607,12 @@ declare module 'pryv' {
        * field and does not echo it (see `Service.startAccessRequest`).
        */
       actAsManagedOnly?: boolean;
+      /**
+       * How the auth page may name your app when the platform's app catalog
+       * does not know `requestingAppId` (shown as self-declared). Sent as
+       * given; see {@link AuthRequesterDisplay}.
+       */
+      requesterDisplay?: AuthRequesterDisplay;
     };
   };
 
