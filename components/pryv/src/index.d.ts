@@ -83,6 +83,9 @@ declare module 'pryv' {
     apiEndpoint: string;
   };
 
+  /** An access as the server lists it without its credentials (`accessDeletions` of `accesses.get`). */
+  export type AccessWithoutCredentials = Omit<Access, 'token' | 'apiEndpoint'>;
+
   type FollowedSlice = {
     id: Identifier;
     name: string;
@@ -589,12 +592,14 @@ declare module 'pryv' {
     };
 
     // HFS
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `hfs.*` methods. */
     'hfs.create': {
       params: Partial<Omit<Event, 'attachments' | EditMetadata>>;
       res: {
         event: Event;
       };
     };
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `hfs.*` methods. */
     'hfs.update': {
       params: {
         id: Identifier;
@@ -604,6 +609,7 @@ declare module 'pryv' {
         event: Event;
       };
     };
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `hfs.*` methods. */
     'hfs.delete': {
       params: {
         id: Identifier;
@@ -668,7 +674,7 @@ declare module 'pryv' {
       };
       res: {
         accesses: Access[];
-        accessDeletions?: Access[];
+        accessDeletions?: AccessWithoutCredentials[];
       };
     };
     'accesses.create': {
@@ -768,19 +774,22 @@ declare module 'pryv' {
       };
     };
 
-    // Followed Slices
+    // Followed Slices (Open Pryv.io v1 servers only)
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `followedSlices.*` methods. */
     'followedSlices.get': {
       params: null;
       res: {
         followedSlices: FollowedSlice[];
       };
     };
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `followedSlices.*` methods. */
     'followedSlices.create': {
       params: Partial<Pick<FollowedSlice, 'name' | 'url' | 'accessToken'>>;
       res: {
         followedSlice: FollowedSlice;
       };
     };
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `followedSlices.*` methods. */
     'followedSlices.update': {
       params: {
         id: Identifier;
@@ -790,6 +799,7 @@ declare module 'pryv' {
         followedSlice: FollowedSlice;
       };
     };
+    /** @deprecated Open Pryv.io v1 servers only: v2 servers have no `followedSlices.*` methods. */
     'followedSlices.delete': {
       params: {
         id: Identifier;

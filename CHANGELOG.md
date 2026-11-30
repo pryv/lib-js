@@ -13,6 +13,7 @@
 ### Fixed
 
 - **`pryv` typings: `streams.delete` and `events.delete`** (issue 83). `streams.delete` takes `mergeEventsWithParent?: boolean` (was the misspelled `mergeEventsWithParents`, a required `'true' | 'false'` string) and answers `{ stream }` (the first call trashes the stream) or `{ streamDeletion, updatedEvents? }` (a call on a trashed stream deletes it for good; `updatedEvents` items are `StreamDeletionUpdatedEvent`). `events.delete` answers `{ event }` (trashed) or `{ eventDeletion }` (deleted for good). `ItemDeletion` gains the optional `integrity` that event deletions carry. `apiOne(method, params, expectedKey)` accepts a key of any answer shape and types the value it returns. TypeScript code reading `event` or `stream` from the full answer of these two calls now narrows first (`'event' in res`). Types only, no runtime change.
+- **`pryv` typings: `accesses.get` `accessDeletions`** are typed `AccessWithoutCredentials` (no `token`, no `apiEndpoint`), as the server lists them; the `hfs.*` and `followedSlices.*` method typings are marked `@deprecated` (Open Pryv.io v1 servers only). Types only.
 
 ## 3.24.0 - 2026-11-25
 
