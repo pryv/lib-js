@@ -345,9 +345,22 @@ declare module 'pryv' {
     secret?: string;
   };
 
+  /** A deleted item: in `eventDeletions`, `streamDeletions` and the answers of the `*.delete` methods. */
   export type ItemDeletion = {
     id: Identifier;
     deleted?: Timestamp;
+    /** On an event deletion that keeps the event's integrity (`events.get` with `includeDeletions`). */
+    integrity?: string;
+  };
+
+  /** An event changed by a `streams.delete` that deleted the stream for good. */
+  export type StreamDeletionUpdatedEvent = {
+    id: Identifier;
+    /**
+     * `mergedToParent` (with `mergeEventsWithParent: true`), `deleted` (the event was in
+     * no other stream) or `updatedStreamIds` (the deleted streams were removed from it).
+     */
+    action: 'mergedToParent' | 'deleted' | 'updatedStreamIds';
   };
 
   export type Error = {
@@ -564,13 +577,15 @@ declare module 'pryv' {
         event: Event;
       };
     };
+    /**
+     * The first call trashes the event and answers it (`event`, with `trashed: true`);
+     * a call on a trashed event deletes it for good and answers `eventDeletion`.
+     */
     'events.delete': {
       params: {
         id: Identifier;
       };
-      res: {
-        event: Event;
-      };
+      res: { event: Event } | { eventDeletion: ItemDeletion };
     };
 
     // HFS
@@ -625,14 +640,24 @@ declare module 'pryv' {
         stream: Stream;
       };
     };
+    /**
+     * The first call trashes the stream and answers it (`stream`, with `trashed: true`);
+     * a call on a trashed stream deletes it and its descendants for good and answers
+     * `streamDeletion`, with the events it changed in `updatedEvents`.
+     */
     'streams.delete': {
       params: {
         id: Identifier;
-        mergeEventsWithParents: 'true' | 'false';
+        /**
+         * What becomes of the events of a stream deleted for good: moved to the parent
+         * stream (`true`) or deleted (`false`). Required by that second call when the
+         * stream or a descendant has events.
+         */
+        mergeEventsWithParent?: boolean;
       };
-      res: {
-        stream: Stream;
-      };
+      res:
+        | { stream: Stream }
+        | { streamDeletion: ItemDeletion; updatedEvents?: StreamDeletionUpdatedEvent[] };
     };
 
     // Accesses
@@ -907,6 +932,12 @@ declare module 'pryv' {
   type APICallResult<K extends keyof APICallMethods> =
     APICallMethods[K]['res'] & PossibleError;
 
+  /** A key of any shape of a result (`events.delete` answers `event` or `eventDeletion`). */
+  type APICallResultKey<R> = R extends unknown ? keyof R : never;
+  /** The value under `K` in the result shapes that have it (`apiOne` throws when the key is missing). */
+  type APICallResultValue<R, K extends PropertyKey> =
+    R extends unknown ? (K extends keyof R ? R[K] : never) : never;
+
   export type APICallResultHandler<K extends keyof APICallMethods> = (
     result: APICallResult<K>, apicall: APICall<K>
   ) => Promise<any>;
@@ -970,11 +1001,11 @@ declare module 'pryv' {
       method: T, 
       params: APICallMethods[T]['params'], 
     ): Promise<APICallMethods[T]['res']>;
-    apiOne<T extends keyof APICallMethods, U extends keyof APICallMethods[T]['res']>(
-      method: T, 
-      params: APICallMethods[T]['params'], 
+    apiOne<T extends keyof APICallMethods, U extends APICallResultKey<APICallMethods[T]['res']>>(
+      method: T,
+      params: APICallMethods[T]['params'],
       expectedKey: U
-    ): Promise<APICallMethods[T]['res'][U]>;
+    ): Promise<APICallResultValue<APICallMethods[T]['res'], U>>;
     getEventsStreamed(
       queryParams: Partial<EventQueryParamsStreamQuery>,
       forEachEvent: StreamedEventsHandler,
