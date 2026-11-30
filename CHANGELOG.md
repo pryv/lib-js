@@ -10,6 +10,10 @@
 - **`@pryv/delegation` typings: `DelegateRecord.origin` and `ControlledRecord.origin`** (`DelegationOrigin`, `'created' | 'attached'`): how the relationship was made, set by the core (open-pryv.io issue 174). Optional: absent from cores up to 2.0.0-rc.92. Types only, no runtime change.
 - **`pryv` typings: `AccountInformation.emails`** (`AccountEmail[]`, the result of `account.get` / `account.update` on cores with multiple emails per account): `value`, `primary`, `status` (`'pending' | 'verified'`), `verifiedAt`, `verificationMethod` (`AccountEmailVerificationMethod`) and `verificationCooldownUntil` (the time until which a new verification mail for the address is refused, `null` when no cooldown runs; optional, absent from cores up to 2.0.0-rc.92; a refused resend's `retryAfterSeconds` stays authoritative). Types only, no runtime change.
 
+### Fixed
+
+- **`pryv` typings: `streams.delete` and `events.delete`** (issue 83). `streams.delete` takes `mergeEventsWithParent?: boolean` (was the misspelled `mergeEventsWithParents`, a required `'true' | 'false'` string) and answers `{ stream }` (the first call trashes the stream) or `{ streamDeletion, updatedEvents? }` (a call on a trashed stream deletes it for good; `updatedEvents` items are `StreamDeletionUpdatedEvent`). `events.delete` answers `{ event }` (trashed) or `{ eventDeletion }` (deleted for good). `ItemDeletion` gains the optional `integrity` that event deletions carry. `apiOne(method, params, expectedKey)` accepts a key of any answer shape and types the value it returns. TypeScript code reading `event` or `stream` from the full answer of these two calls now narrows first (`'event' in res`). Types only, no runtime change.
+
 ## 3.24.0 - 2026-11-25
 
 `@pryv/cmc` 3.24.0 (a minor: an invite can require a verified email address); `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation` and `@pryv/encryption` stay at 3.20.0.

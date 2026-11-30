@@ -51,4 +51,8 @@ describe('[TYPX] typings', function () {
   it('[TYP5] account emails: entries of account.get / account.update, optional verificationCooldownUntil', function () {
     expect(compile('accountEmails.ts')).to.deep.equal([]);
   });
+
+  it('[TYP6] events.delete / streams.delete: mergeEventsWithParent, trashed item or deletion answer, apiOne keys', function () {
+    expect(compile('deleteMethods.ts')).to.deep.equal([]);
+  });
 });
