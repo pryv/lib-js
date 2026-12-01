@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## 3.21.0 - 2026-12-01
+
+`pryv` 3.21.0 (a minor: `authRequest.requesterDisplay`, typing fixes) and `@pryv/cmc` 3.25.0 (a minor: two new `errorIds`); `@pryv/delegation` 3.21.0 (typings: `origin`); `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` follow `pryv` to 3.21.0 with no change.
+
 ### Added
 
 - **`pryv`: `authRequest.requesterDisplay`** (`{ name, logoUri?, purpose? }`, typed `AuthRequesterDisplay`; `name` and `purpose` are a text or texts by language code). How the auth page may name your app when the platform's app catalog does not know its `requestingAppId`: the page shows it as self-declared, with the app id and a "not verified" note, never in place of a catalog entry; the logo is shown only when its host is on the platform's `access:logoHosts` list. Sent as given by `Service.startAccessRequest` and the sign-in button. `startAccessRequest` returns the core's echo as `requesterDisplay` (its stored form: texts trimmed and normalised, `logoUri` in its canonical URL form, or without `logoUri` when the logo host is not allowed); the `NEED_SIGNIN` state carries it too. Absent echo: an older core, or a platform that does not show declared names; the request still succeeds and the page shows the app id as before. A malformed value is refused by a core that supports it (`400 invalid-parameters`). Needs open-pryv.io 2.0.0-rc.94 or later.
