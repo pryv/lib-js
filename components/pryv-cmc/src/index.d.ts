@@ -601,13 +601,15 @@ declare module '@pryv/cmc' {
   /** Content of a `message/chat-cmc` event. */
   export type ChatMessageContent = {
     content: string;
-    /** Set by the server on a message that arrived from the counterparty: who sent it. */
+    /** Set by the server on a message that arrived from the counterparty: who sent it. Always the author to show. */
     from?: CmcActor;
     /**
-     * Set by the server on a group member's reply: the member who wrote it
-     * (`from` is then the group on the patient's side, absent on the group's
-     * side). Show it as the author. Never sent by clients: the server drops a
-     * client-supplied value.
+     * A group member's reply: the member who wrote it. Beside a `from` (the
+     * group, on the patient's side) it is the sending core's statement, not
+     * checked by the receiving core: show it under `from` ("Practice, written
+     * by dr-who"), never as the author on its own. Without `from` (the group's
+     * side) it is the receiving core's own stamp. Never sent by clients: the
+     * server drops a client-supplied value.
      */
     sentBy?: CmcActor;
   };

@@ -639,7 +639,7 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       return makeStubConnection({ handlers: { 'events.get': { events } } });
     }
 
-    it('[LRLS1] maps consent/relationship-cmc events to records and filters by state (live by default, ended, all)', async function () {
+    it('[LRLS1] maps consent/relationship-cmc events to records, filters by state (live by default, ended, all), ignores ids the server did not make', async function () {
       const conn = rosterConn([LIVE, ENDED, SPARSE]);
       const live = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A });
       expect(conn.calls[0].params).to.deep.equal({ streams: [TEAM_A], types: ['consent/relationship-cmc'], limit: 1000 });
@@ -675,6 +675,11 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
 
       const all = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, state: 'all' });
       expect(all.relationships).to.have.length(3);
+
+      // a look-alike written by a client (cuid id, possible on a core without records) is ignored
+      const forged = Object.assign({}, LIVE, { id: 'ckforged000000000000000000' });
+      const withForged = await cmc.listRelationships(rosterConn([forged, LIVE, { type: 'x' }]), { scopeStreamId: TEAM_A });
+      expect(withForged.relationships.map(r => r.relationshipEventId)).to.deep.equal(['cmcrl_aaaa']);
 
       // default scope is the apps root; an unknown state throws before reading
       await cmc.listRelationships(conn);

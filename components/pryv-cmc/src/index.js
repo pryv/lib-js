@@ -795,6 +795,7 @@ async function listInviteAccepters (conn, params) {
 }
 
 const RELATIONSHIP_STATES = ['live', 'ended', 'all'];
+const RELATIONSHIP_ID_PREFIX = 'cmcrl_';
 
 function actorOrNull (value) {
   if (value == null || typeof value !== 'object') return null;
@@ -849,6 +850,9 @@ function relationshipFromEvent (event) {
  *
  * Relationships accepted before the core wrote these records have none: use
  * `listInvites` (single-use) or `listInviteAccepters` (owner) for those.
+ * Only events with a server-made id (`cmcrl_` prefix) are listed: on a core
+ * that does not write records, an event of that type written by a client is
+ * ignored rather than taken for a roster entry.
  *
  * One `events.get` call, newest first (by first accept). `limit` bounds the
  * events read, so with a `state` filter fewer may be returned; `truncated`
@@ -884,6 +888,10 @@ async function listRelationships (conn, params) {
   }
   const events = (await conn.apiOne('events.get', query, 'events')) || [];
   const relationships = events
+    // Only the server writes these ids (`events.create` takes cuid ids only):
+    // on a core without the record, the type is unprotected and any token
+    // with `contribute` could write a look-alike.
+    .filter(function (e) { return e != null && typeof e.id === 'string' && e.id.startsWith(RELATIONSHIP_ID_PREFIX); })
     .map(relationshipFromEvent)
     .filter(function (r) { return state === 'all' || r.state === state; });
   return { relationships, truncated: events.length >= limit };

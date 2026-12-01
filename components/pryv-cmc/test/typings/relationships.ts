@@ -27,9 +27,13 @@ export const ended: RelationshipRosterEntry['endedBy'] = 'counterparty';
 // a value a newer core may write is still accepted
 export const later: RelationshipRosterEntry['state'] = 'some-later-state';
 
+// `from` is the author; `sentBy` is shown under it, never in its place.
 export function author (content: ChatMessageContent): string {
-  const who = content.sentBy ?? content.from;
-  return who != null ? who.username + '@' + who.host : 'me';
+  const label = (a: CmcActor): string => a.username + '@' + a.host;
+  if (content.from != null) {
+    return content.sentBy != null ? label(content.from) + ', written by ' + label(content.sentBy) : label(content.from);
+  }
+  return content.sentBy != null ? label(content.sentBy) : 'me';
 }
 
 export async function reply (membership: any, peerSlug: string): Promise<string | null> {

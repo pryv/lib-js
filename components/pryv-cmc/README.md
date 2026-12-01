@@ -213,7 +213,8 @@ const roster = await cmc.listRelationships(conn, { scopeStreamId: ':_cmc:apps:my
 // `limit` (default 1000) bounds the events read; when `truncated`, page back with
 // `toTime` set to the oldest record's `time` (first accept), or narrow with `fromTime`.
 // Relationships accepted before the core wrote these records have none: use listInvites
-// (single-use) or listInviteAccepters (owner) for those.
+// (single-use) or listInviteAccepters (owner) for those. Only events whose id the server
+// made (`cmcrl_` prefix) are listed: on an older core a client could write the type itself.
 
 const update = await cmc.proposeScopeUpdate(conn, {
   collectorStreamId: ':_cmc:apps:my-app:collectors:bob--pryv-me',
@@ -395,9 +396,12 @@ await cmc.sendChat(conn, {
   content: 'Hello Bob.'
 });
 // Schema: { content: string } (1-10240 chars per data-types/message.json#chat-cmc).
-// On a received message the server adds `from` ({ username, host }, the sender), and on a
-// group member's reply `sentBy` (the member who wrote it). Show `sentBy` as the author
-// when present, else `from`. Both are set by the server; clients never send them.
+// On a received message the server adds `from` ({ username, host }, the sender, checked
+// by this core). A group member's reply also carries `sentBy` (the member who wrote it).
+// Always show `from` as the author when present; `sentBy` beside a `from` is a statement
+// by the sending core, not checked here: show it under `from` ("Practice, written by
+// dr-who"), never as the author on its own. A `sentBy` without `from` is a member reply
+// written on this account, stamped by this core. Clients never send either field.
 
 await cmc.sendSystemAlert(conn, {
   scopeStreamId: ':_cmc:apps:my-app',
@@ -597,8 +601,11 @@ under its teams (`sendChat` as above; `contribute` or `manage` on that stream,
 a `create-only` membership cannot). The group's core sends it to the patient as
 the group (`from` is the group) and stamps `content.sentBy`, the member's
 `{ username, host }`, on both copies; a client-supplied `sentBy` or `from` is
-dropped. Read `sentBy` to show who wrote a message, on the group's side (where a
-member reply has no `from`) and on the patient's. The patient's answers land on
+dropped. On the patient's side show the group (`from`) as the author and
+`sentBy` under it ("Practice, written by dr-who"): it is the group's core's
+statement about which member wrote, not something the patient's core can check.
+On the group's side a member reply has no `from`, and its `sentBy` is the
+group's own core's stamp. The patient's answers land on
 the same stream, readable by every member of the team. Members cannot update,
 trash or delete chat messages (`cmc-member-channel-not-supported` on an update,
 `cmc-protected-event-write` on a delete), nor chat with the group itself or with
