@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## 3.22.0 - 2026-12-01
+
+`pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.22.0 (`@pryv/cmc` unchanged at
+3.26.0): the sign-in button label format can be set by the service.
+
 ### Added
 
 - **`pryv` sign-in button label format: button message `LOGIN_LABEL`.** The signed-out button's text is now
