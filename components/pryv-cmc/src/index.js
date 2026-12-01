@@ -802,7 +802,10 @@ async function listInviteAccepters (conn, params) {
  * @param {string} [params.inviteEventId]         - alternative to accessId
  * @param {string} [params.scopeStreamId]         - own scope to write into (required with accessId; auto-derived with inviteEventId)
  * @param {Object} [params.reason]
- * @returns {Promise<void>}
+ * @param {boolean} [params.waitForCompletion=true] - wait for the server's outcome (see writeRevoke)
+ * @param {number}  [params.completionTimeoutMs=60000]
+ * @param {number}  [params.completionPollIntervalMs=300]
+ * @returns {Promise<{revokeEventId:string, status:string}>} throws CmcError when refused or failed
  */
 async function revokeRelationship (conn, params) {
   if (params == null) throw new Error('revokeRelationship: params required');
@@ -843,11 +846,73 @@ async function revokeRelationship (conn, params) {
   }
   const content = { accessId };
   if (params.reason) content.reason = params.reason;
-  await conn.apiOne('events.create', {
-    streamIds: [scopeStreamId],
-    type: ET_REVOKE,
-    content
-  }, 'event');
+  return writeRevoke(conn, scopeStreamId, content, params, 'revoke');
+}
+
+const REVOKE_COMPLETION_TIMEOUT_MS = 60000;
+const REVOKE_COMPLETION_POLL_INTERVAL_MS = 300;
+
+/**
+ * Write a `consent/revoke-cmc` trigger and, unless `opts.waitForCompletion`
+ * is false, wait for its outcome: the server answers the write `pending` and
+ * revokes afterwards (it tells the counterparty first, then deletes the
+ * relationship access), so a resolved write alone does not mean the
+ * relationship ended.
+ *
+ * Resolves `{ revokeEventId, status }`: `status` is `'completed'` once the
+ * server reports it, or the status the write answered with when not waiting.
+ * Throws `CmcError`:
+ *   - `cmc-revoke-forbidden` when the core refuses the write (the access may
+ *     not delete that relationship access; nothing was written), `cause` the
+ *     API error;
+ *   - the trigger's `failure.reason` when it ends `failed`, `cause` the
+ *     failure (`{ reason, detail }`) with `revokeEventId`;
+ *   - `cmc-capability-timeout` when no outcome arrives in time (the revoke
+ *     may still complete: read the event `revokeEventId` from `cause`).
+ * A revoke that deletes the very access the connection uses (a self-revoke)
+ * leaves no token to read the outcome with: it resolves `completed` when the
+ * token is refused while waiting, since only that deletion ends it.
+ */
+async function writeRevoke (conn, scopeStreamId, content, opts, action) {
+  let event;
+  try {
+    event = await conn.apiOne('events.create', {
+      streamIds: [scopeStreamId],
+      type: ET_REVOKE,
+      content
+    }, 'event');
+  } catch (err) {
+    if (cmcIdFromApiError(err) === errorIds.REVOKE_FORBIDDEN) {
+      throw new CmcError('CMC ' + action + ' refused: this access may not delete the relationship access ' + content.accessId, errorIds.REVOKE_FORBIDDEN, err);
+    }
+    throw err;
+  }
+  const writtenStatus = (event && event.content && event.content.status) || 'pending';
+  if (opts.waitForCompletion === false) {
+    return { revokeEventId: event.id, status: writtenStatus };
+  }
+  let finalEvent;
+  try {
+    finalEvent = await pollTriggerCompletion(conn, event.id, {
+      timeoutMs: opts.completionTimeoutMs || REVOKE_COMPLETION_TIMEOUT_MS,
+      intervalMs: opts.completionPollIntervalMs || REVOKE_COMPLETION_POLL_INTERVAL_MS
+    });
+  } catch (err) {
+    const inner = err && err.innerObject;
+    if (inner && inner.id === 'invalid-access-token') {
+      return { revokeEventId: event.id, status: 'completed' };
+    }
+    if (err instanceof CmcError && err.id === errorIds.CAPABILITY_TIMEOUT) {
+      throw new CmcError(err.message, err.id, { revokeEventId: event.id });
+    }
+    throw err;
+  }
+  const fc = finalEvent.content || {};
+  if (fc.status === 'failed') {
+    const reason = (fc.failure && fc.failure.reason) || 'cmc-handler-threw';
+    throw new CmcError('CMC ' + action + ' failed: ' + reason, reason, { revokeEventId: event.id, ...(fc.failure || {}) });
+  }
+  return { revokeEventId: event.id, status: fc.status };
 }
 
 /**
@@ -1329,17 +1394,16 @@ async function refuseInvite (conn, capabilityUrl, opts) {
  * @param {string} params.scopeStreamId   - own scope to write into
  * @param {string} params.accessId        - the local data-grant access id
  * @param {Object} [params.reason]
- * @returns {Promise<void>}
+ * @param {boolean} [params.waitForCompletion=true] - wait for the server's outcome (see writeRevoke)
+ * @param {number}  [params.completionTimeoutMs=60000]
+ * @param {number}  [params.completionPollIntervalMs=300]
+ * @returns {Promise<{revokeEventId:string, status:string}>}
  */
 async function revokeAcceptance (conn, params) {
   if (params == null) throw new Error('revokeAcceptance: params required');
   const content = { accessId: params.accessId };
   if (params.reason) content.reason = params.reason;
-  await conn.apiOne('events.create', {
-    streamIds: [params.scopeStreamId],
-    type: ET_REVOKE,
-    content
-  }, 'event');
+  return writeRevoke(conn, params.scopeStreamId, content, params, 'revoke');
 }
 
 /**
@@ -1900,7 +1964,12 @@ function isMemberAccessRetryable (err) {
  * @param {string} [params.accessId]       - the member's back-channel access, instead of inviteEventId
  * @param {string} [params.scopeStreamId]  - stream the revoke is written on (default: the request's stream)
  * @param {Object} [params.reason]
- * @returns {Promise<void>}
+ * @param {boolean} [params.waitForCompletion=true] - wait for the server's outcome (see writeRevoke)
+ * @param {number}  [params.completionTimeoutMs=60000]
+ * @param {number}  [params.completionPollIntervalMs=300]
+ * @returns {Promise<{revokeEventId:string, status:string}>} throws CmcError when refused or
+ *   failed: an app token may not delete the back-channel the member's core minted
+ *   (`cmc-revoke-forbidden`), leave with a personal token
  */
 async function leaveMembership (conn, params) {
   if (params == null) throw new Error('leaveMembership: params required');
@@ -1911,9 +1980,9 @@ async function leaveMembership (conn, params) {
   const invite = await getInviteStatus(conn, params.inviteEventId);
   if (invite.backChannelAccessId) {
     return revokeRelationship(conn, {
+      ...params,
       accessId: invite.backChannelAccessId,
-      scopeStreamId: params.scopeStreamId || invite.scopeStreamId,
-      reason: params.reason
+      scopeStreamId: params.scopeStreamId || invite.scopeStreamId
     });
   }
   if (invite.status !== 'accepted') {

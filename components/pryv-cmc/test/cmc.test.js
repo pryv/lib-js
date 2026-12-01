@@ -606,12 +606,14 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
           }
         }
       });
-      await cmc.revokeRelationship(conn, {
+      const r = await cmc.revokeRelationship(conn, {
         scopeStreamId: ':_cmc:apps:my-app',
         accessId: 'abc123',
-        reason: { en: 'done' }
+        reason: { en: 'done' },
+        waitForCompletion: false
       });
       expect(conn.calls[0].params.content).to.deep.equal({ accessId: 'abc123', reason: { en: 'done' } });
+      expect(r).to.deep.equal({ revokeEventId: 'rev-1', status: 'pending' });
     });
 
     it('[CMCL1RC] revokeRelationship({inviteEventId}) resolves backChannelAccessId via inbox lookup', async function () {
@@ -650,7 +652,7 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
           }
         }
       });
-      await cmc.revokeRelationship(conn, { inviteEventId: 'inv-trigger-42', reason: { en: 'done' } });
+      await cmc.revokeRelationship(conn, { inviteEventId: 'inv-trigger-42', reason: { en: 'done' }, waitForCompletion: false });
       const revokeCall = conn.calls.find(function (c) { return c.method === 'events.create'; });
       expect(revokeCall, 'revoke events.create call must exist').to.exist;
       expect(revokeCall.params.streamIds).to.deep.equal([':_cmc:apps:my-app:study-1']);
@@ -695,9 +697,99 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       });
       await cmc.revokeAcceptance(conn, {
         scopeStreamId: ':_cmc:apps:patient:incoming',
-        accessId: 'def456'
+        accessId: 'def456',
+        waitForCompletion: false
       });
       expect(conn.calls).to.have.length(1);
+    });
+  });
+
+  describe('[LVSYN] revoke helpers wait for the outcome', function () {
+    // A connection whose revoke write answers `pending` and whose reads of the
+    // trigger answer, in turn, the statuses given (the last one repeats).
+    function revokeConn (statuses, opts) {
+      opts = opts || {};
+      let reads = 0;
+      return makeStubConnection({
+        handlers: {
+          'events.create': function (params) {
+            if (opts.createError) throw opts.createError;
+            return { event: { id: 'rev-9', streamIds: params.streamIds, content: { ...params.content, status: 'pending' } } };
+          },
+          'events.getOne': function (params) {
+            if (params.id === 'mreq-9') {
+              return { event: { id: 'mreq-9', streamIds: [':_cmc:apps:practice'], content: { status: 'accepted', backChannelAccessId: 'bc-9' } } };
+            }
+            expect(params.id).to.equal('rev-9');
+            const s = statuses[Math.min(reads++, statuses.length - 1)];
+            if (s instanceof Error) throw s;
+            return { event: { id: 'rev-9', content: typeof s === 'string' ? { status: s } : s } };
+          }
+        }
+      });
+    }
+    const FAST = { completionPollIntervalMs: 1 };
+
+    it('[LVSYN1] leaveMembership throws a CmcError carrying the trigger failure reason when the revoke ends failed', async function () {
+      const conn = revokeConn(['pending', { status: 'failed', failure: { reason: 'cmc-revoke-forbidden', detail: { accessId: 'bc-9' } } }]);
+      let err;
+      try { await cmc.leaveMembership(conn, { inviteEventId: 'mreq-9', ...FAST }); } catch (e) { err = e; }
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal('cmc-revoke-forbidden');
+      expect(err.cause).to.deep.include({ revokeEventId: 'rev-9', reason: 'cmc-revoke-forbidden' });
+      const create = conn.calls.find(c => c.method === 'events.create');
+      expect(create.params.content).to.deep.equal({ accessId: 'bc-9' });
+    });
+
+    it('[LVSYN2] resolves { revokeEventId, status: completed } once the trigger completes (leave, revokeRelationship, revokeAcceptance)', async function () {
+      expect(await cmc.leaveMembership(revokeConn(['pending', 'delivered', 'completed']), { inviteEventId: 'mreq-9', ...FAST }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
+      expect(await cmc.revokeRelationship(revokeConn(['completed']), { accessId: 'bc-9', scopeStreamId: ':_cmc:apps:practice', ...FAST }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
+      expect(await cmc.revokeAcceptance(revokeConn(['completed']), { accessId: 'dg-9', scopeStreamId: ':_cmc:apps:x', ...FAST }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
+    });
+
+    it('[LVSYN3] a write refused with cmc-revoke-forbidden throws that CmcError, with the API error as cause', async function () {
+      const apiError = Object.assign(new Error('forbidden'), { innerObject: { id: 'forbidden', data: { id: 'cmc-revoke-forbidden', accessId: 'bc-9' } } });
+      const conn = revokeConn(['completed'], { createError: apiError });
+      let err;
+      try { await cmc.revokeRelationship(conn, { accessId: 'bc-9', scopeStreamId: ':_cmc:apps:practice' }); } catch (e) { err = e; }
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal(cmc.errorIds.REVOKE_FORBIDDEN);
+      expect(err.cause).to.equal(apiError);
+      expect(conn.calls.map(c => c.method)).to.deep.equal(['events.create']);
+      // Any other API error is thrown as is.
+      const other = Object.assign(new Error('unknown-referenced-resource'), { innerObject: { id: 'unknown-referenced-resource' } });
+      let err2;
+      try { await cmc.revokeRelationship(revokeConn([], { createError: other }), { accessId: 'bc-9', scopeStreamId: 'x' }); } catch (e) { err2 = e; }
+      expect(err2).to.equal(other);
+    });
+
+    it('[LVSYN4] waitForCompletion false resolves right after the write with its status', async function () {
+      const conn = revokeConn(['completed']);
+      expect(await cmc.leaveMembership(conn, { accessId: 'bc-9', scopeStreamId: ':_cmc:apps:practice', waitForCompletion: false }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'pending' });
+      expect(conn.calls.map(c => c.method)).to.deep.equal(['events.create']);
+    });
+
+    it('[LVSYN5] a revoke that deleted the connection\'s own access (its token refused while waiting) resolves completed', async function () {
+      const gone = Object.assign(new Error('invalid token'), { innerObject: { id: 'invalid-access-token' } });
+      expect(await cmc.revokeAcceptance(revokeConn(['pending', gone]), { accessId: 'self', scopeStreamId: ':_cmc:apps:x', ...FAST }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
+      // Another read error is thrown as is.
+      const boom = Object.assign(new Error('boom'), { innerObject: { id: 'unexpected-error' } });
+      let err;
+      try { await cmc.revokeAcceptance(revokeConn([boom]), { accessId: 'x', scopeStreamId: 'x', ...FAST }); } catch (e) { err = e; }
+      expect(err).to.equal(boom);
+    });
+
+    it('[LVSYN6] no outcome in time: CmcError cmc-capability-timeout naming the revoke event', async function () {
+      let err;
+      try { await cmc.revokeRelationship(revokeConn(['pending']), { accessId: 'bc-9', scopeStreamId: 'x', completionTimeoutMs: 20, completionPollIntervalMs: 5 }); } catch (e) { err = e; }
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal(cmc.errorIds.CAPABILITY_TIMEOUT);
+      expect(err.cause).to.deep.equal({ revokeEventId: 'rev-9' });
     });
   });
 
@@ -2856,7 +2948,7 @@ describe('[CMCM] @pryv/cmc group membership', function () {
           'events.create': function (params) { return { event: { id: 'rev-1', content: params.content } }; }
         }
       });
-      await cmc.leaveMembership(conn, { inviteEventId: 'mreq-1', reason: { en: 'moving on' } });
+      await cmc.leaveMembership(conn, { inviteEventId: 'mreq-1', reason: { en: 'moving on' }, waitForCompletion: false });
       const create = conn.calls.find(c => c.method === 'events.create');
       expect(create.params.type).to.equal('consent/revoke-cmc');
       expect(create.params.streamIds).to.deep.equal([':_cmc:apps:practice']);
@@ -2882,7 +2974,7 @@ describe('[CMCM] @pryv/cmc group membership', function () {
       const conn = makeStubConnection({
         handlers: { 'events.create': function (params) { return { event: { id: 'rev-2', content: params.content } }; } }
       });
-      await cmc.leaveMembership(conn, { accessId: 'bc-2', scopeStreamId: ':_cmc:apps:practice' });
+      await cmc.leaveMembership(conn, { accessId: 'bc-2', scopeStreamId: ':_cmc:apps:practice', waitForCompletion: false });
       expect(conn.calls).to.have.length(1);
       expect(conn.calls[0].params.content).to.deep.equal({ accessId: 'bc-2' });
     });

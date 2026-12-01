@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`@pryv/cmc` `leaveMembership`, `revokeRelationship` and `revokeAcceptance` wait for the revoke's outcome and report it.** The core answers a `consent/revoke-cmc` write `pending` and revokes afterwards, so these helpers resolved while the revoke could still fail (for example a leave written with an app token, which may not delete the back-channel the member's core minted): the app told the person they had left while the membership stayed. They now resolve `{ revokeEventId, status: 'completed' }` (they resolved nothing before) once the trigger completes, and throw `CmcError` when it ends `failed` (`err.id` the failure reason, `err.cause` the failure with `revokeEventId`) or when the core refuses the write (`cmc-revoke-forbidden`, `err.cause` the API error; cores that check revokes at write). New options, like `acceptInvite`: `waitForCompletion` (default `true`; `false` resolves right after the write with `status: 'pending'`, the previous behaviour plus the result), `completionTimeoutMs` (default 60000, the core tells the counterparty before it deletes; past it `CmcError` `cmc-capability-timeout` with `err.cause.revokeEventId`, the revoke may still complete) and `completionPollIntervalMs` (default 300). A revoke that deletes the connection's own access resolves `completed` once its token is refused. Typings: `RevokeResult`, `RevokeCompletionOptions`. Callers that ignored the result keep working, but now wait for the outcome and see failures.
+
 ## 3.21.0 - 2026-12-01
 
 `pryv` 3.21.0 (a minor: `authRequest.requesterDisplay`, typing fixes) and `@pryv/cmc` 3.25.0 (a minor: two new `errorIds`); `@pryv/delegation` 3.21.0 (typings: `origin`); `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` follow `pryv` to 3.21.0 with no change.

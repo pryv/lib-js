@@ -163,10 +163,17 @@ const arrived = await cmc.waitForAccept(conn, {
 // grantedAccessApiEndpoint is the data-grant access on bob's account —
 // use it to query bob's data.
 
-await cmc.revokeRelationship(conn, {
+const revoked = await cmc.revokeRelationship(conn, {
   inviteEventId: invite.inviteEventId,     // OR pass { accessId, scopeStreamId } directly
   reason: { en: 'study completed' }
 });
+// revoked = { revokeEventId, status: 'completed' }
+// Waits for the server's outcome by default (the core answers the write `pending`
+// and revokes afterwards): throws CmcError when it is refused or fails, err.id the
+// reason (e.g. 'cmc-revoke-forbidden', 'cmc-revoke-counterparty-access-not-found').
+// `waitForCompletion: false` resolves right after the write ({ status: 'pending' });
+// `completionTimeoutMs` (default 60000) bounds the wait, then CmcError
+// 'cmc-capability-timeout' with err.cause.revokeEventId (the revoke may still complete).
 
 // Withdraw an invite: an open-link invite, or a single-use invite nobody
 // accepted yet (open-pryv.io 2.0.0-rc.56 and later; a no-op once accepted).
@@ -212,7 +219,7 @@ const update = await cmc.proposeScopeUpdate(conn, {
 
 > **Token class.** `consent/accept-cmc` and `consent/scope-update-cmc` writes require a **personal** access token server-side (Pryv.io rejects app/shared tokens with `400 invalid-operation` + `error.data.id === 'cmc-accept-requires-personal-token'`). If your app holds only an app/shared token, use the [accept hand-off helpers](#accept-hand-off-app-without-a-personal-token) instead of calling `acceptInvite` / `acceptScopeUpdate` directly.
 >
-> **Revoke uses the standard access-permission gate, not the personal-token gate.** `consent/revoke-cmc` is checked against `AccessLogic.canDeleteAccess` (which honours the `selfRevoke` feature permission on the target access). Apps holding a relationship's data-grant access can self-revoke directly via `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)` — no hand-off needed. The server rejects unauthorised revokes with `error.data.id === 'cmc-revoke-forbidden'`.
+> **Revoke uses the standard access-permission gate, not the personal-token gate.** `consent/revoke-cmc` is checked against `AccessLogic.canDeleteAccess` (which honours the `selfRevoke` feature permission on the target access). Apps holding a relationship's data-grant access can self-revoke directly via `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)`, no hand-off needed. The server rejects unauthorised revokes with `error.data.id === 'cmc-revoke-forbidden'`; the helpers throw `CmcError` with that id. An app token may delete only the relationship accesses it created itself: those the plugin minted (the back-channel on the accepting side, a membership seen from the member's side) need a personal token.
 
 ```js
 const offer = await cmc.readOffer(capabilityUrl);
@@ -253,6 +260,7 @@ await cmc.revokeAcceptance(conn, {
   accessId: accepted.dataGrantAccessId,
   reason: { en: 'opting out' }
 });
+// Resolves { revokeEventId, status: 'completed' } and throws like revokeRelationship.
 
 const relationships = await cmc.listAcceptedRelationships(conn, { scopeStreamId: cmc.appScope('my-app') });
 // relationships = RelationshipRecord[]
@@ -529,6 +537,7 @@ try {
     counterparty: { username: 'patient', host: 'pryv.me' },
     scopeStreamId: ':_cmc:apps:practice:team-a'      // the patient relationship's scope
     // permissions: [{ streamId: 'diary', level: 'read' }],   // default: the offer's streams at read
+    //   (at create-only where the offer gives only create-only, on cores that support it)
     // expireAfter: 3600                                     // seconds; default 24 h, at most 7 days
   });
   // access = { triggerEventId, apiEndpoint, accessId, name, expires, attribution }
@@ -542,7 +551,10 @@ try {
 }
 
 // 5. Leave the group: the group's core deletes the accesses it created for you.
-await cmc.leaveMembership(member, { inviteEventId: request.inviteEventId });
+const left = await cmc.leaveMembership(member, { inviteEventId: request.inviteEventId });
+// left = { revokeEventId, status: 'completed' }: it waits for the outcome and throws
+// CmcError when the leave is refused or fails. Leave with a personal token: an app
+// token may not delete the back-channel your core minted (cmc-revoke-forbidden).
 // Before the administrator accepted there is nothing to leave: this throws
 // cmc-capability-invalid, and the unaccepted request simply expires.
 ```

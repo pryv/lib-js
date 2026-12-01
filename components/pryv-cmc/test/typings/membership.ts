@@ -7,11 +7,11 @@ import {
   requestMembership, waitForMembership, requestMemberAccess, isMemberAccessRetryable,
   leaveMembership, acceptMembership, declineMembership, listMembers, revokeMembership,
   getSweepStatus, listSweeps, readOffer, createInvite, acceptInvite, errorIds, CmcError,
-  ET_MEMBER_ACCESS, ET_MEMBER_REVOKE
+  ET_MEMBER_ACCESS, ET_MEMBER_REVOKE, revokeRelationship, revokeAcceptance
 } from '@pryv/cmc';
 import type {
   MemberAccess, MemberRecord, MembershipRequest, SweepRecord, CmcErrorId, SweepStatus, SweepReason, MembershipApprovedBy,
-  CmcRevocationRecord
+  CmcRevocationRecord, RevokeResult
 } from '@pryv/cmc';
 
 declare const conn: unknown;
@@ -42,8 +42,18 @@ export async function memberSide (): Promise<void> {
     if (err instanceof CmcError && err.id === errorIds.MEMBER_ACCESS_GRANT_NOT_DELEGABLE) return;
   }
 
-  await leaveMembership(conn, { inviteEventId: req.inviteEventId });
-  await leaveMembership(conn, { accessId: 'bc-1', scopeStreamId: ':_cmc:apps:practice' });
+  const left: RevokeResult = await leaveMembership(conn, { inviteEventId: req.inviteEventId });
+  const leftId: string = left.revokeEventId;
+  const leftStatus: string = left.status;
+  seen.push(leftId, leftStatus);
+  await leaveMembership(conn, { accessId: 'bc-1', scopeStreamId: ':_cmc:apps:practice', waitForCompletion: false });
+  try {
+    await revokeRelationship(conn, { accessId: 'bc-1', scopeStreamId: ':_cmc:apps:practice', completionTimeoutMs: 30000, completionPollIntervalMs: 500 });
+    const r: RevokeResult = await revokeAcceptance(conn, { accessId: 'dg-1', scopeStreamId: ':_cmc:apps:a' });
+    seen.push(r.status);
+  } catch (err) {
+    if (err instanceof CmcError && err.id === errorIds.REVOKE_FORBIDDEN) seen.push('leave with a personal token');
+  }
 }
 
 export async function adminSide (url: string): Promise<void> {
