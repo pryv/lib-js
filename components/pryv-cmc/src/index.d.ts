@@ -195,6 +195,8 @@ declare module '@pryv/cmc' {
     readonly REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed';
     readonly REVOKE_FORBIDDEN: 'cmc-revoke-forbidden';
     readonly REVOKE_NO_PEER_ENDPOINT: 'cmc-revoke-no-peer-endpoint';
+    /** Client-side: the token was refused while a revoke helper waited, and the revoke did not name that token's own access; `cause.revokeEventId`. */
+    readonly REVOKE_OUTCOME_UNKNOWN: 'cmc-revoke-outcome-unknown';
     readonly SCOPE_UPDATE_TARGET_STREAM_MISMATCH: 'cmc-scope-update-target-stream-mismatch';
     readonly USER_CHOICE_NOT_ALLOWED: 'cmc-consent-user-choice-not-allowed';
     // Group membership: refused at write (`error.data.id`)
@@ -388,11 +390,33 @@ declare module '@pryv/cmc' {
    *   1. `{ accessId, scopeStreamId, reason? }` — power-user path.
    *   2. `{ inviteEventId, scopeStreamId?, reason? }` — convenience path;
    *      derives `accessId` from the matching inbox accept event.
+   *
+   * Waits for the server's outcome by default (see `RevokeCompletionOptions`)
+   * and throws `CmcError` when the revoke is refused (`cmc-revoke-forbidden`)
+   * or its trigger ends `failed` (`err.id` the failure reason).
    */
   export function revokeRelationship(conn: any, params:
-    | { accessId: string; scopeStreamId: string; reason?: Record<string, string> }
-    | { inviteEventId: string; scopeStreamId?: string; reason?: Record<string, string> }
-  ): Promise<void>;
+    | ({ accessId: string; scopeStreamId: string; reason?: Record<string, string> } & RevokeCompletionOptions)
+    | ({ inviteEventId: string; scopeStreamId?: string; reason?: Record<string, string> } & RevokeCompletionOptions)
+  ): Promise<RevokeResult>;
+
+  /** How a revoke helper waits for the server's outcome. */
+  export interface RevokeCompletionOptions {
+    /** Default `true`: resolve once the trigger is `completed`, throw when it is `failed`. `false`: resolve right after the write (`status: 'pending'`). */
+    waitForCompletion?: boolean;
+    /** Default 60000. On timeout: `CmcError` `cmc-capability-timeout`, `cause.revokeEventId` (the revoke may still complete). */
+    completionTimeoutMs?: number;
+    /** Default 300. */
+    completionPollIntervalMs?: number;
+  }
+
+  /** What a revoke helper resolves with. */
+  export interface RevokeResult {
+    /** The `consent/revoke-cmc` trigger event. */
+    revokeEventId: string;
+    /** `'completed'` when waited for (also when the revoke deleted the connection's own access); the write's status (`'pending'`) otherwise. */
+    status: string;
+  }
 
   export function invalidateCapability(conn: any, params: {
     inviteEventId: string;
@@ -495,11 +519,12 @@ declare module '@pryv/cmc' {
     reason?: Record<string, string>;
   }): Promise<{ refuseEventId: string }>;
 
+  /** Revoke from the accepter side; waits and throws like `revokeRelationship`. */
   export function revokeAcceptance(conn: any, params: {
     scopeStreamId: string;
     accessId: string;
     reason?: Record<string, string>;
-  }): Promise<void>;
+  } & RevokeCompletionOptions): Promise<RevokeResult>;
 
   export function listAcceptedRelationships(conn: any, params?: {
     scopeStreamId?: string;
@@ -646,7 +671,11 @@ declare module '@pryv/cmc' {
     streamId?: string;
     /** The patient relationship's scope: `streamId` or a stream under it (default `streamId`). */
     scopeStreamId?: string;
-    /** Stream permissions only; default: the offer's streams at `read`. */
+    /**
+     * Stream permissions only; default: the offer's streams at `read`, or at
+     * `create-only` where the offer gives only that, `none` entries skipped
+     * (earlier cores ask `read` on every offered stream).
+     */
     permissions?: Permission[];
     /** Seconds; bounded by the core (60 s to 7 days by default, 24 h when omitted). */
     expireAfter?: number;
@@ -655,10 +684,15 @@ declare module '@pryv/cmc' {
   /** True for `cmc-member-access-in-flight` and `cmc-member-access-peer-unreachable`: ask again shortly. */
   export function isMemberAccessRetryable(err: unknown): boolean;
 
+  /**
+   * Leave a group; waits and throws like `revokeRelationship`. An app token
+   * may not delete the back-channel the member's core minted
+   * (`cmc-revoke-forbidden`): leave with a personal token.
+   */
   export function leaveMembership(conn: any, params:
-    | { inviteEventId: string; scopeStreamId?: string; reason?: Record<string, string> }
-    | { accessId: string; scopeStreamId: string; reason?: Record<string, string> }
-  ): Promise<void>;
+    | ({ inviteEventId: string; scopeStreamId?: string; reason?: Record<string, string> } & RevokeCompletionOptions)
+    | ({ accessId: string; scopeStreamId: string; reason?: Record<string, string> } & RevokeCompletionOptions)
+  ): Promise<RevokeResult>;
 
   export function acceptMembership(conn: any, capabilityUrl: string, opts: {
     /** Group's `:_cmc:apps:<app>[:...]` stream where the accept lands. */
@@ -715,11 +749,12 @@ declare module '@pryv/cmc' {
 
   export function listMembers(conn: any): Promise<MemberRecord[]>;
 
+  /** End a membership; waits and throws like `revokeRelationship` (use the group's personal token). */
   export function revokeMembership(conn: any, params: {
     membershipAccessId: string;
     scopeStreamId: string;
     reason?: Record<string, string>;
-  }): Promise<{ revokeEventId: string }>;
+  } & RevokeCompletionOptions): Promise<RevokeResult>;
 
   /** `'vanished'`: the membership access was found gone by the server's periodic check while accesses minted for the member remained. */
   export type SweepReason = 'revoke' | 'accesses.delete' | 'expired' | 'narrowed' | 'detach' | 'account-deleted' | 'vanished';
