@@ -496,9 +496,23 @@ class Service {
    * @param {boolean} [authRequest.actAsManagedOnly] - true: the access must
    *   be granted for an account the user manages; requires `actAs: 'allow'`
    *   or a username.
-   * @returns {Promise<{ key: string, authUrl: string, poll: string, pollRateMs: number, consent?: Object, cmcInvites?: Array<Object>, actAsManagedOnly?: true }>}
-   *   `consent`, `cmcInvites` and `actAsManagedOnly` are echoed back only by
-   *   a core that understood them, which is how you detect support.
+   * @param {Object} [authRequest.requesterDisplay] - How the auth page may
+   *   name your app when the platform's app catalog does not know
+   *   `requestingAppId`. Shown as self-declared (with the app id and a
+   *   "not verified" note), never in place of a catalog entry.
+   * @param {string|Object<string, string>} authRequest.requesterDisplay.name -
+   *   text, or texts by language code (1 to 64 characters each).
+   * @param {string} [authRequest.requesterDisplay.logoUri] - https URL; shown
+   *   only when its host is on the platform's `access:logoHosts` list, else
+   *   dropped (the request still succeeds).
+   * @param {string|Object<string, string>} [authRequest.requesterDisplay.purpose] -
+   *   one line of text, or texts by language code (1 to 140 characters each).
+   * @returns {Promise<{ key: string, authUrl: string, poll: string, pollRateMs: number, consent?: Object, cmcInvites?: Array<Object>, actAsManagedOnly?: true, requesterDisplay?: Object }>}
+   *   `consent`, `cmcInvites`, `actAsManagedOnly` and `requesterDisplay` are
+   *   echoed back only by a core that understood them, which is how you
+   *   detect support. `requesterDisplay` comes back in the form the core
+   *   stored (without `logoUri` when the logo host is not allowed), and is
+   *   absent when the platform does not show declared names.
    * @throws {PryvError} on non-2xx
    */
   async startAccessRequest (authRequest) {
@@ -532,6 +546,9 @@ class Service {
     // Echoed only by a core that understood `actAsManagedOnly`: an older core
     // drops the field, and the auth page then behaves per `actAs` alone.
     if (body.actAsManagedOnly === true) envelope.actAsManagedOnly = true;
+    // Echoed in its stored form only by a core that stored it: absent from an
+    // older core, or when the platform does not show declared names.
+    if (body.requesterDisplay != null) envelope.requesterDisplay = body.requesterDisplay;
     // polling by key (pollAccessRequest, connectFromKey) then reaches the
     // core that holds the request
     pollUrls.remember(envelope.key, envelope.poll);

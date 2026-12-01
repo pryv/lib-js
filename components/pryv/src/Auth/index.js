@@ -34,6 +34,9 @@ module.exports = {
  * @param {string} [settings.authRequest.authUrl] Your own auth page for this request; honoured only
  *   when it matches the platform's `access:trustedAuthUrls`
  * @param {string} [settings.authRequest.referer] To track registration source
+ * @param {Object} [settings.authRequest.requesterDisplay] `{ name, logoUri?, purpose? }`: how the auth
+ *   page may name the app when the platform's catalog does not know it (shown as self-declared); sent
+ *   as given, see `Service.startAccessRequest`
  * @param {string} settings.spanButtonID set and <span> id in DOM to insert default login button or null for custom
  * @param {Function} settings.onStateChange
  * @param {string} serviceInfoUrl

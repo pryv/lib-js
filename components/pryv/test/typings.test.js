@@ -55,4 +55,8 @@ describe('[TYPX] typings', function () {
   it('[TYP6] events.delete / streams.delete: mergeEventsWithParent, trashed item or deletion answer, apiOne keys', function () {
     expect(compile('deleteMethods.ts')).to.deep.equal([]);
   });
+
+  it('[TYP7] requesterDisplay: request field, startAccessRequest echo, NEED_SIGNIN state, auth response', function () {
+    expect(compile('requesterDisplay.ts')).to.deep.equal([]);
+  });
 });
