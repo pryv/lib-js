@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`pryv` sign-in button label format: button message `LOGIN_LABEL`.** The signed-out button's text is now
+  `LOGIN_LABEL` with `{LOGIN}` (the `LOGIN` message) and `{serviceName}` filled in, so a service can phrase it per
+  language (e.g. "Sign in with Health Data Safe") in its `buttonSignInMessages.json`. Default `{LOGIN}: {serviceName}`:
+  the label is unchanged for services that do not define it.
+
 ## 3.26.0 - 2026-12-01
 
 `@pryv/cmc` 3.26.0 only (`pryv` and the other packages stay 3.21.0): revoke helpers wait for the outcome and throw on

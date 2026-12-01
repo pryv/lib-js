@@ -53,4 +53,27 @@ describe('[MSGX] LoginMessages', function () {
     expect(msgs.LOGOUT).to.equal('Se déconnecter');
     expect(msgs.MANAGE_ACCOUNT).to.equal('Gérer mon compte');
   });
+
+  it('[MSGG] the button label defaults to "<LOGIN>: <service name>"', function () {
+    expect(Messages.loginLabel(Messages('en'), 'Pryv Lab')).to.equal('Signin: Pryv Lab');
+    // a service's messages written before LOGIN_LABEL existed keep the same label
+    const msgs = Messages('fr', { LOADING: { en: '...' }, LOGIN: { en: 'Sign in', fr: 'Se connecter' } });
+    expect(Messages.loginLabel(msgs, 'Pryv Lab')).to.equal('Se connecter: Pryv Lab');
+  });
+
+  it('[MSGH] a service sets the button label format per language', function () {
+    const defs = {
+      LOGIN: { en: 'Sign in', fr: 'Se connecter' },
+      LOGIN_LABEL: { en: '{LOGIN} with {serviceName}', fr: '{LOGIN} avec {serviceName}' }
+    };
+    expect(Messages.loginLabel(Messages('en', defs), 'HDS')).to.equal('Sign in with HDS');
+    expect(Messages.loginLabel(Messages('fr', defs), 'HDS')).to.equal('Se connecter avec HDS');
+    // a language the service does not define uses its English format
+    expect(Messages.loginLabel(Messages('de', defs), 'HDS')).to.equal('Sign in with HDS');
+  });
+
+  it('[MSGI] the label fills placeholders literally', function () {
+    const msgs = Messages('en', { LOGIN_LABEL: { en: '{serviceName}: {LOGIN} {other}' } });
+    expect(Messages.loginLabel(msgs, '$& $1')).to.equal('$& $1: Signin {other}');
+  });
 });

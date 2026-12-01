@@ -768,5 +768,5 @@ function getLoadingMessage (loginButton) {
 }
 
 function getInitializedMessage (loginButton, serviceName) {
-  return messagesOf(loginButton).LOGIN + ': ' + serviceName;
+  return Messages.loginLabel(messagesOf(loginButton), serviceName);
 }
