@@ -3,6 +3,7 @@
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
 module.exports = get;
+module.exports.loginLabel = loginLabel;
 
 const Messages = {
   LOADING: {
@@ -15,6 +16,11 @@ const Messages = {
   LOGIN: {
     en: 'Signin',
     fr: 'Login'
+  },
+  // The sign-in button's label: `{LOGIN}` is the LOGIN message, `{serviceName}`
+  // the platform's name. A service may define it per language.
+  LOGIN_LABEL: {
+    en: '{LOGIN}: {serviceName}'
   },
   SIGNOUT_CONFIRM: {
     en: 'Logout?',
@@ -100,4 +106,15 @@ function get (languageCode, definitions) {
     res[key] = myMessages[key][languageCode] || myMessages[key].en;
   });
   return res;
+}
+
+/**
+ * The sign-in button's label from resolved `messages`: their `LOGIN_LABEL`
+ * format with `{LOGIN}` and `{serviceName}` filled in. A format that is not a
+ * string falls back to the default one.
+ */
+function loginLabel (messages, serviceName) {
+  const format = typeof messages.LOGIN_LABEL === 'string' ? messages.LOGIN_LABEL : Messages.LOGIN_LABEL.en;
+  const values = { LOGIN: messages.LOGIN, serviceName };
+  return format.replace(/\{(LOGIN|serviceName)\}/g, (_m, key) => values[key] ?? '');
 }

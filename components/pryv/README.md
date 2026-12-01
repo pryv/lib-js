@@ -743,6 +743,7 @@ Clicking the default button once signed in opens a small account menu: the signe
 - `authSettings.menu: { hide: ['account', 'info'] }` (or `{ account: false }`) hides entries: `'logout'`, `'account'`, `'switch'`, `'info'`.
 - `authSettings.accountUrl` sets the account app root. Otherwise it is the service's `account` (`service/info`), then the auth page URL of the last sign-in without its trailing `/auth`; when none is known, "Manage my account" is not shown.
 - The menu uses the `.pryv-menu*` CSS classes, which a service's button stylesheet can override; its texts come from the button messages (`MENU_TITLE`, `LOGOUT`, `MANAGE_ACCOUNT`, `APP`, `CLOSE`).
+- The signed-out button reads `LOGIN_LABEL`, a format where `{LOGIN}` is the `LOGIN` message and `{serviceName}` the platform's name; default `{LOGIN}: {serviceName}` ("Signin: Pryv Lab"). A service sets it per language in its button messages, e.g. `"LOGIN_LABEL": { "en": "{LOGIN} with {serviceName}", "fr": "{LOGIN} avec {serviceName}" }`; a language it does not define uses its English format.
 
 The controller exposes the same actions: `auth.signOut()`, `auth.openAccountApp()` and `auth.accountUrl()`. A custom button may implement `showMenu()` to show its own menu (return `false` to fall back to `SIGNOUT`).
 
