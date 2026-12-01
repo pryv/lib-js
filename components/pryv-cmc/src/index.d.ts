@@ -23,6 +23,8 @@ declare module '@pryv/cmc' {
   export const ET_MEMBER_ACCESS: 'consent/member-access-cmc';
   /** Written by the server only: the record of an offboarding sweep. */
   export const ET_MEMBER_REVOKE: 'consent/member-revoke-cmc';
+  /** Written by the server only: one record per accepted relationship, read with `listRelationships`. */
+  export const ET_RELATIONSHIP: 'consent/relationship-cmc';
   export const EVENT_TYPES_LIFECYCLE: readonly string[];
   export const EVENT_TYPES_CHAT: readonly string[];
   export const EVENT_TYPES_SYSTEM: readonly string[];
@@ -107,6 +109,7 @@ declare module '@pryv/cmc' {
     | 'cmc-member-access-permissions-not-subset'
     | 'cmc-member-access-expiry-out-of-range'
     | 'cmc-member-access-rate-limited'
+    | 'cmc-member-chat-rate-limited'
     | 'cmc-member-access-in-flight'
     | 'cmc-membership-permissions-invalid'
     | 'cmc-member-stamp-invalid'
@@ -206,6 +209,8 @@ declare module '@pryv/cmc' {
     readonly MEMBER_ACCESS_PERMISSIONS_NOT_SUBSET: 'cmc-member-access-permissions-not-subset';
     readonly MEMBER_ACCESS_EXPIRY_OUT_OF_RANGE: 'cmc-member-access-expiry-out-of-range';
     readonly MEMBER_ACCESS_RATE_LIMITED: 'cmc-member-access-rate-limited';
+    /** A member's chat replies past the core's per-membership budget: HTTP 429 with `Retry-After`. */
+    readonly MEMBER_CHAT_RATE_LIMITED: 'cmc-member-chat-rate-limited';
     readonly MEMBER_ACCESS_IN_FLIGHT: 'cmc-member-access-in-flight';
     readonly MEMBERSHIP_PERMISSIONS_INVALID: 'cmc-membership-permissions-invalid';
     readonly MEMBER_STAMP_INVALID: 'cmc-member-stamp-invalid';
@@ -384,6 +389,55 @@ declare module '@pryv/cmc' {
   /** Who has joined an invite and is still joined (needs a token that can list accesses). */
   export function listInviteAccepters(conn: any, params: { inviteEventId: string }): Promise<{ items: InviteAccepter[] }>;
 
+  export type RelationshipState = 'live' | 'ended';
+
+  /**
+   * One relationship as the requester's core records it
+   * (`consent/relationship-cmc`, written by the server only). Identity and
+   * state only: no endpoint, token or access id. Fields a record does not
+   * carry are null.
+   */
+  export type RelationshipRosterEntry = {
+    relationshipEventId: string;
+    /** The other side (host exact, not a slug). */
+    counterparty: CmcActor | null;
+    /** `counterpartySlug(counterparty)`: the chats / collectors leaf; null when not slug-safe. */
+    peerSlug: string | null;
+    scopeStreamId: string | null;
+    appCode: string | null;
+    /** The request the latest accept answered. */
+    inviteEventId: string | null;
+    mode: CapabilityMode | null;
+    /** True when this account joined `counterparty` (a group). */
+    membership: boolean;
+    features: { chat: boolean; systemMessaging: boolean } | null;
+    /** A value a newer core may write is passed through. */
+    state: RelationshipState | (string & {}) | null;
+    /** Latest accept (seconds). */
+    acceptedAt: number | null;
+    endedAt: number | null;
+    /** `'self'`: ended on this account; `'counterparty'`: the other side's notice; `'unknown'`: found gone. */
+    endedBy: 'self' | 'counterparty' | 'unknown' | (string & {}) | null;
+    /** The record's event time: the first accept (seconds). Page back with `toTime`. */
+    time: number | null;
+  };
+
+  /**
+   * The relationship records under a stream (recursive), newest first. Works
+   * with a membership connection on the streams it covers. Relationships
+   * accepted before the core wrote records have none.
+   */
+  export function listRelationships(conn: any, params?: {
+    scopeStreamId?: string;
+    /** Default `'live'`. */
+    state?: RelationshipState | 'all';
+    /** Events read (default 1000); with a `state` filter fewer may be returned. */
+    limit?: number;
+    fromTime?: number;
+    /** Without `fromTime`, reads from the beginning. */
+    toTime?: number;
+  }): Promise<{ relationships: RelationshipRosterEntry[]; truncated: boolean }>;
+
   /**
    * Revoke a relationship (provider side). Two ways to identify the
    * relationship:
@@ -544,6 +598,26 @@ declare module '@pryv/cmc' {
 
   // --- Level-1: cross-direction ---
 
+  /** Content of a `message/chat-cmc` event. */
+  export type ChatMessageContent = {
+    content: string;
+    /** Set by the server on a message that arrived from the counterparty: who sent it. */
+    from?: CmcActor;
+    /**
+     * Set by the server on a group member's reply: the member who wrote it
+     * (`from` is then the group on the patient's side, absent on the group's
+     * side). Show it as the author. Never sent by clients: the server drops a
+     * client-supplied value.
+     */
+    sentBy?: CmcActor;
+  };
+
+  /**
+   * A group member may call it with its membership connection on a patient's
+   * chat stream of its teams (cores that relay member chat). Past the core's
+   * per-membership budget: HTTP 429, `error.data.id`
+   * `'cmc-member-chat-rate-limited'`, `Retry-After`. API errors are thrown as is.
+   */
   export function sendChat(conn: any, params: {
     scopeStreamId: string;
     peerSlug: string;
@@ -685,9 +759,10 @@ declare module '@pryv/cmc' {
   export function isMemberAccessRetryable(err: unknown): boolean;
 
   /**
-   * Leave a group; waits and throws like `revokeRelationship`. An app token
-   * may not delete the back-channel the member's core minted
-   * (`cmc-revoke-forbidden`): leave with a personal token.
+   * Leave a group; waits and throws like `revokeRelationship`. Use a personal
+   * token, or (cores that allow it) an app token holding `contribute` or
+   * `manage` on the membership's scope stream; otherwise the core refuses
+   * with `cmc-revoke-forbidden`.
    */
   export function leaveMembership(conn: any, params:
     | ({ inviteEventId: string; scopeStreamId?: string; reason?: Record<string, string> } & RevokeCompletionOptions)
