@@ -596,6 +596,118 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
     });
   });
 
+  describe('[LRLS] listRelationships', function () {
+    const TEAM_A = ':_cmc:apps:practice:team-a';
+    const LIVE = {
+      id: 'cmcrl_aaaa',
+      time: 1700000000,
+      streamIds: [TEAM_A],
+      content: {
+        counterparty: { username: 'patient', host: 'pryv.me', apiEndpoint: 'https://secret@patient.pryv.me/' },
+        scopeStreamId: TEAM_A,
+        appCode: 'practice',
+        inviteEventId: 'inv-open',
+        mode: 'open-link',
+        membership: false,
+        features: { chat: true, systemMessaging: true },
+        state: 'live',
+        acceptedAt: 1700000500
+      }
+    };
+    const ENDED = {
+      id: 'cmcrl_bbbb',
+      time: 1690000000,
+      streamIds: [TEAM_A + ':sub'],
+      content: {
+        counterparty: { username: 'former', host: 'other.example.com' },
+        scopeStreamId: TEAM_A + ':sub',
+        appCode: 'practice',
+        inviteEventId: 'inv-single',
+        mode: 'single-use',
+        membership: false,
+        features: { chat: false, systemMessaging: true },
+        state: 'ended',
+        acceptedAt: 1690000000,
+        endedAt: 1695000000,
+        endedBy: 'counterparty'
+      }
+    };
+    // A record missing most fields still maps (tolerant reader).
+    const SPARSE = { id: 'cmcrl_cccc', streamIds: [TEAM_A], content: { counterparty: { username: 'Not Slug Safe', host: 'pryv.me' }, state: 'live', mode: 'other' } };
+
+    function rosterConn (events) {
+      return makeStubConnection({ handlers: { 'events.get': { events } } });
+    }
+
+    it('[LRLS1] maps consent/relationship-cmc events to records, filters by state (live by default, ended, all), ignores ids the server did not make', async function () {
+      const conn = rosterConn([LIVE, ENDED, SPARSE]);
+      const live = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A });
+      expect(conn.calls[0].params).to.deep.equal({ streams: [TEAM_A], types: ['consent/relationship-cmc'], limit: 1000 });
+      expect(live.truncated).to.equal(false);
+      expect(live.relationships.map(r => r.relationshipEventId)).to.deep.equal(['cmcrl_aaaa', 'cmcrl_cccc']);
+      expect(live.relationships[0]).to.deep.equal({
+        relationshipEventId: 'cmcrl_aaaa',
+        counterparty: { username: 'patient', host: 'pryv.me' },
+        peerSlug: 'patient--pryv-me',
+        scopeStreamId: TEAM_A,
+        appCode: 'practice',
+        inviteEventId: 'inv-open',
+        mode: 'open-link',
+        membership: false,
+        features: { chat: true, systemMessaging: true },
+        state: 'live',
+        acceptedAt: 1700000500,
+        endedAt: null,
+        endedBy: null,
+        time: 1700000000
+      });
+      // identity only: anything else a record carries is never copied
+      expect(JSON.stringify(live.relationships)).to.not.include('secret');
+      expect(live.relationships[1]).to.deep.include({
+        peerSlug: null, mode: null, appCode: null, inviteEventId: null, features: null, membership: false, scopeStreamId: TEAM_A, time: null
+      });
+
+      const ended = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, state: 'ended' });
+      expect(ended.relationships).to.have.length(1);
+      expect(ended.relationships[0]).to.deep.include({
+        relationshipEventId: 'cmcrl_bbbb', state: 'ended', endedAt: 1695000000, endedBy: 'counterparty', peerSlug: 'former--other-example-com'
+      });
+
+      const all = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, state: 'all' });
+      expect(all.relationships).to.have.length(3);
+
+      // a look-alike written by a client (cuid id, possible on a core without records) is ignored
+      const forged = Object.assign({}, LIVE, { id: 'ckforged000000000000000000' });
+      const withForged = await cmc.listRelationships(rosterConn([forged, LIVE, { type: 'x' }]), { scopeStreamId: TEAM_A });
+      expect(withForged.relationships.map(r => r.relationshipEventId)).to.deep.equal(['cmcrl_aaaa']);
+
+      // default scope is the apps root; an unknown state throws before reading
+      await cmc.listRelationships(conn);
+      expect(conn.calls[3].params.streams).to.deep.equal([':_cmc:apps']);
+      let err;
+      try { await cmc.listRelationships(conn, { state: 'revoked' }); } catch (e) { err = e; }
+      expect(err).to.be.an('error');
+      expect(err.message).to.match(/params.state/);
+      expect(conn.calls).to.have.length(4);
+    });
+
+    it('[LRLS2] truncated when the events read reach limit, whatever the state filter keeps; toTime pages back from the beginning', async function () {
+      const conn = rosterConn([LIVE, ENDED]);
+      const r = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, limit: 2 });
+      expect(r.relationships).to.have.length(1);
+      expect(r.truncated).to.equal(true);
+      const older = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, limit: 2, toTime: 1699999999 });
+      expect(conn.calls[1].params).to.deep.equal({
+        streams: [TEAM_A], types: ['consent/relationship-cmc'], limit: 2, toTime: 1699999999, fromTime: 0
+      });
+      expect(older.truncated).to.equal(true);
+      await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, fromTime: 1600000000, toTime: 1699999999 });
+      expect(conn.calls[2].params).to.include({ fromTime: 1600000000, toTime: 1699999999 });
+      const short = await cmc.listRelationships(rosterConn(null), { scopeStreamId: TEAM_A });
+      expect(short).to.deep.equal({ relationships: [], truncated: false });
+    });
+  });
+
   describe('[CMCL1R] revokeRelationship / revokeAcceptance', function () {
     it('[CMCL1RA] revokeRelationship posts consent/revoke-cmc with accessId', async function () {
       const conn = makeStubConnection({
@@ -2605,6 +2717,11 @@ describe('[CMCM] @pryv/cmc group membership', function () {
     it('[CMCMC4] mirrors the accept-retry refusal ids of the server catalogue', function () {
       expect(cmc.errorIds.ACCEPT_WITHDRAWN).to.equal('cmc-accept-withdrawn');
       expect(cmc.errorIds.INCOMING_ACCEPT_SUPERSEDED).to.equal('cmc-incoming-accept-superseded');
+    });
+
+    it('[CMCMC5] exposes the relationship record type and the member chat rate-limit id', function () {
+      expect(cmc.ET_RELATIONSHIP).to.equal('consent/relationship-cmc');
+      expect(cmc.errorIds.MEMBER_CHAT_RATE_LIMITED).to.equal('cmc-member-chat-rate-limited');
     });
   });
 

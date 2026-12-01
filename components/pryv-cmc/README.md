@@ -54,7 +54,7 @@ const cmc = require('@pryv/cmc');
 
 #### Event types
 
-`cmc.ET_REQUEST` (`consent/request-cmc`), `cmc.ET_ACCEPT` (`consent/accept-cmc`), `cmc.ET_REFUSE` (`consent/refuse-cmc`), `cmc.ET_REVOKE` (`consent/revoke-cmc`), `cmc.ET_INVALIDATE_LINK` (`consent/invalidate-link-cmc`), `cmc.ET_SCOPE_REQUEST` (`consent/scope-request-cmc`), `cmc.ET_SCOPE_UPDATE` (`consent/scope-update-cmc`), `cmc.ET_CHAT` (`message/chat-cmc`), `cmc.ET_SYSTEM_ALERT` (`notification/alert-cmc`), `cmc.ET_SYSTEM_ACK` (`notification/ack-cmc`).
+`cmc.ET_REQUEST` (`consent/request-cmc`), `cmc.ET_ACCEPT` (`consent/accept-cmc`), `cmc.ET_REFUSE` (`consent/refuse-cmc`), `cmc.ET_REVOKE` (`consent/revoke-cmc`), `cmc.ET_INVALIDATE_LINK` (`consent/invalidate-link-cmc`), `cmc.ET_SCOPE_REQUEST` (`consent/scope-request-cmc`), `cmc.ET_SCOPE_UPDATE` (`consent/scope-update-cmc`), `cmc.ET_CHAT` (`message/chat-cmc`), `cmc.ET_SYSTEM_ALERT` (`notification/alert-cmc`), `cmc.ET_SYSTEM_ACK` (`notification/ack-cmc`), `cmc.ET_MEMBER_ACCESS` (`consent/member-access-cmc`), `cmc.ET_MEMBER_REVOKE` (`consent/member-revoke-cmc`, written by the server only), `cmc.ET_RELATIONSHIP` (`consent/relationship-cmc`, written by the server only, see `listRelationships`).
 
 Grouped collections: `cmc.EVENT_TYPES_LIFECYCLE`, `cmc.EVENT_TYPES_CHAT`, `cmc.EVENT_TYPES_SYSTEM`.
 
@@ -104,7 +104,7 @@ Lifecycle / handler / chat-routing examples: `cmc.errorIds.CAPABILITY_INVALID` (
 
 **Added in `@pryv/cmc@3.21.0`** for [group membership](#group-accounts-membership): refused when the trigger is written (`error.data.id`) `MEMBER_ACCESS_NOT_MEMBER`, `MEMBER_ACCESS_RELATIONSHIP_NOT_FOUND`, `MEMBER_ACCESS_SCOPE_OUTSIDE_MEMBERSHIP`, `MEMBER_ACCESS_PERMISSIONS_NOT_SUBSET`, `MEMBER_ACCESS_EXPIRY_OUT_OF_RANGE`, `MEMBER_ACCESS_RATE_LIMITED`, `MEMBER_ACCESS_IN_FLIGHT`, `MEMBERSHIP_PERMISSIONS_INVALID`, `MEMBER_STAMP_INVALID`; recorded on the trigger (`failure.reason`) `MEMBER_ACCESS_GRANT_NOT_DELEGABLE`, `MEMBER_ACCESS_PEER_REJECTED`, `MEMBER_ACCESS_PEER_UNREACHABLE`, `MEMBER_ACCESS_MEMBERSHIP_GONE`, `MEMBER_ACCESS_NOT_RETRYABLE`, `MEMBER_REVOKE_RESIDUAL`, `MEMBER_CHANNEL_NOT_SUPPORTED`. Three are produced by this package only, never by a server: `MEMBER_ACCESS_UNSUPPORTED` (`'cmc-member-access-unsupported'`, the group's core answered without an access), `MEMBER_ACCESS_TOKEN_MISSING` (`'cmc-member-access-token-missing'`, the access was created but the answer arrived without its token) and `MEMBERSHIP_OFFER_EXPECTED` (`'cmc-membership-offer-expected'`, `acceptMembership` given an ordinary offer). Also added: `OFFER_STREAM_NOT_OFFERABLE` (`'cmc-offer-stream-not-offerable'`, on the accept trigger: an offer asks a stream the server manages on the accepter's account: the inbox, the internal subtree, a chats / collectors leaf, the `:_cmc:apps` root; refused at write too, as `cmc-invalid-event-content`; not the same id as `OFFER_INVALID_PERMISSIONS`) and `INVALIDATE_LINK_SCOPE_MISMATCH` (`'cmc-invalidate-link-scope-mismatch'`, `consent/invalidate-link-cmc` written on a stream that does not hold the invite it names).
 
-**Next release** (server-side open-pryv.io 2.0.0-rc.90 and later, both permanent, never retried): `ACCEPT_WITHDRAWN` (`'cmc-accept-withdrawn'`, on the accepter's accept trigger: a queued retry of an accept whose consent ended meanwhile, its accept carrying `withdrawal` or deleted, or that a newer accept for the same counterparty and scope replaced; nothing is minted or delivered again) and `INCOMING_ACCEPT_SUPERSEDED` (`'cmc-incoming-accept-superseded'`, on the requester's core: an accept received before the one the relationship is paired with, refused when retried).
+**Next release** (server-side open-pryv.io 2.0.0-rc.90 and later, both permanent, never retried): `ACCEPT_WITHDRAWN` (`'cmc-accept-withdrawn'`, on the accepter's accept trigger: a queued retry of an accept whose consent ended meanwhile, its accept carrying `withdrawal` or deleted, or that a newer accept for the same counterparty and scope replaced; nothing is minted or delivered again) and `INCOMING_ACCEPT_SUPERSEDED` (`'cmc-incoming-accept-superseded'`, on the requester's core: an accept received before the one the relationship is paired with, refused when retried). Also `MEMBER_CHAT_RATE_LIMITED` (`'cmc-member-chat-rate-limited'`, HTTP 429 with a `Retry-After` header: a group member's chat replies past the core's per-membership budget, see [Replying to a patient](#group-accounts-membership)).
 
 The full list lives in [`src/index.js`](src/index.js) (and the typed mirror in [`src/index.d.ts`](src/index.d.ts)).
 
@@ -202,6 +202,20 @@ const joined = await cmc.listInviteAccepters(conn, { inviteEventId: invite.invit
 // joined = { items: [{ username, host, acceptedAt, backChannelAccessId, scopeStreamId }] }
 // Who is currently joined (both modes); a revoked relationship drops out.
 
+const roster = await cmc.listRelationships(conn, { scopeStreamId: ':_cmc:apps:my-app:study-1' });
+// roster = { relationships: [{ relationshipEventId, counterparty: { username, host }, peerSlug,
+//            scopeStreamId, appCode, inviteEventId, mode, membership, features,
+//            state: 'live' | 'ended', acceptedAt, endedAt, endedBy, time }], truncated }
+// The core's own record of each accepted relationship on that stream (recursive), single-use
+// and open-link alike: the roster of an open link. Identity and state only, no endpoint or token.
+// state: 'live' (default), 'ended' or 'all'. endedBy: 'self' | 'counterparty' | 'unknown'.
+// Works with a membership connection (a member reads the records of its teams' streams).
+// `limit` (default 1000) bounds the events read; when `truncated`, page back with
+// `toTime` set to the oldest record's `time` (first accept), or narrow with `fromTime`.
+// Relationships accepted before the core wrote these records have none: use listInvites
+// (single-use) or listInviteAccepters (owner) for those. Only events whose id the server
+// made (`cmcrl_` prefix) are listed: on an older core a client could write the type itself.
+
 const update = await cmc.proposeScopeUpdate(conn, {
   collectorStreamId: ':_cmc:apps:my-app:collectors:bob--pryv-me',
   newPermissions: [{ streamId: 'fertility', level: 'read' }, { streamId: 'cycle', level: 'read' }],
@@ -223,7 +237,7 @@ const update = await cmc.proposeScopeUpdate(conn, {
 
 > **Token class.** `consent/accept-cmc` and `consent/scope-update-cmc` writes require a **personal** access token server-side (Pryv.io rejects app/shared tokens with `400 invalid-operation` + `error.data.id === 'cmc-accept-requires-personal-token'`). If your app holds only an app/shared token, use the [accept hand-off helpers](#accept-hand-off-app-without-a-personal-token) instead of calling `acceptInvite` / `acceptScopeUpdate` directly.
 >
-> **Revoke uses the standard access-permission gate, not the personal-token gate.** `consent/revoke-cmc` is checked against `AccessLogic.canDeleteAccess` (which honours the `selfRevoke` feature permission on the target access). Apps holding a relationship's data-grant access can self-revoke directly via `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)`, no hand-off needed. The server rejects unauthorised revokes with `error.data.id === 'cmc-revoke-forbidden'`; the helpers throw `CmcError` with that id. An app token may delete only the relationship accesses it created itself: those the plugin minted (the back-channel on the accepting side, a membership seen from the member's side) need a personal token.
+> **Revoke uses the standard access-permission gate, not the personal-token gate.** `consent/revoke-cmc` is checked against `AccessLogic.canDeleteAccess` (which honours the `selfRevoke` feature permission on the target access). Apps holding a relationship's data-grant access can self-revoke directly via `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)`, no hand-off needed. The server rejects unauthorised revokes with `error.data.id === 'cmc-revoke-forbidden'`; the helpers throw `CmcError` with that id. An app token may delete the relationship accesses it created itself. On cores that allow it, an **app** token holding `contribute` or `manage` on a relationship's scope stream (the stream the invite or the accept was written on) may also end that relationship, including those the plugin minted (the back-channel on the accepting side, a membership seen from the member's side): a member's app can leave a group without the personal token. `read` or `create-only` on the scope is not enough, a shared token (a membership) never qualifies, and ending a member's membership stays the group's personal token's act. Earlier cores refuse those with `cmc-revoke-forbidden`: use a personal token there.
 
 ```js
 const offer = await cmc.readOffer(capabilityUrl);
@@ -382,6 +396,12 @@ await cmc.sendChat(conn, {
   content: 'Hello Bob.'
 });
 // Schema: { content: string } (1-10240 chars per data-types/message.json#chat-cmc).
+// On a received message the server adds `from` ({ username, host }, the sender, checked
+// by this core). A group member's reply also carries `sentBy` (the member who wrote it).
+// Always show `from` as the author when present; `sentBy` beside a `from` is a statement
+// by the sending core, not checked here: show it under `from` ("Practice, written by
+// dr-who"), never as the author on its own. A `sentBy` without `from` is a member reply
+// written on this account, stamped by this core. Clients never send either field.
 
 await cmc.sendSystemAlert(conn, {
   scopeStreamId: ':_cmc:apps:my-app',
@@ -554,14 +574,46 @@ try {
   // means the group's invite to that patient was deleted: invite the patient again.
 }
 
-// 5. Leave the group: the group's core deletes the accesses it created for you.
+// 5. The group's patients: the roster of your teams' invites, open links included.
+const { relationships } = await cmc.listRelationships(membership, { scopeStreamId: ':_cmc:apps:practice:team-a' });
+// [{ counterparty: { username, host }, peerSlug, inviteEventId, mode, state: 'live', ... }]
+
+// 6. Reply on a patient's chat (the patient's relationship has chat).
+await cmc.sendChat(membership, {
+  scopeStreamId: ':_cmc:apps:practice:team-a',
+  peerSlug: relationships[0].peerSlug,
+  content: 'Your results are in.'
+});
+
+// 7. Leave the group: the group's core deletes the accesses it created for you.
 const left = await cmc.leaveMembership(member, { inviteEventId: request.inviteEventId });
 // left = { revokeEventId, status: 'completed' }: it waits for the outcome and throws
-// CmcError when the leave is refused or fails. Leave with a personal token: an app
-// token may not delete the back-channel your core minted (cmc-revoke-forbidden).
+// CmcError when the leave is refused or fails. Use a personal token, or (cores that
+// allow it) an app token holding contribute or manage on the request's stream on your
+// account (`:_cmc:apps:<appCode>` by default); otherwise cmc-revoke-forbidden.
 // Before the administrator accepted there is nothing to leave: this throws
 // cmc-capability-invalid, and the unaccepted request simply expires.
 ```
+
+**Replying to a patient.** On cores that relay member chat, a member writes
+`message/chat-cmc` with its membership connection on a patient's chat stream
+under its teams (`sendChat` as above; `contribute` or `manage` on that stream,
+a `create-only` membership cannot). The group's core sends it to the patient as
+the group (`from` is the group) and stamps `content.sentBy`, the member's
+`{ username, host }`, on both copies; a client-supplied `sentBy` or `from` is
+dropped. On the patient's side show the group (`from`) as the author and
+`sentBy` under it ("Practice, written by dr-who"): it is the group's core's
+statement about which member wrote, not something the patient's core can check.
+On the group's side a member reply has no `from`, and its `sentBy` is the
+group's own core's stamp. The patient's answers land on
+the same stream, readable by every member of the team. Members cannot update,
+trash or delete chat messages (`cmc-member-channel-not-supported` on an update,
+`cmc-protected-event-write` on a delete), nor chat with the group itself or with
+another member. Past the core's per-membership budget the write is refused with
+HTTP 429, `error.data.id === 'cmc-member-chat-rate-limited'` and a `Retry-After`
+header: `sendChat` throws the API error as is, read
+`err.innerObject.data.id`. A patient core older than this feature stores
+`sentBy` as received, without checking its shape.
 
 `requestMemberAccess` is answered synchronously: the group's core creates the
 access on the patient's account through the patient's grant and returns it in
@@ -581,7 +633,9 @@ the field) it throws `cmc-member-access-token-missing`: ask again.
 A membership never has chat: `requestMembership` sends `features` as
 `{ chat: false, systemMessaging: true }` by default, and the server treats
 `chat` as false on a membership offer whatever is sent, so no chat channel is
-created on either side. The group can still send system alerts to the member.
+created between the member and the group (replying on a patient's chat is a
+different channel, see above). The group can still send system alerts to the
+member.
 
 **Administrator side** (the group's personal token, or a delegate's)
 
@@ -634,6 +688,11 @@ const sweep = await cmc.getSweepStatus(admin, items[0].sweepEventId);
 A membership approved with a delegate's token ends when that delegation is
 detached, unless the owner keeps it. Member-to-group chat and alerts are not
 supported (`cmc-member-channel-not-supported`).
+
+`listRelationships` on the group's streams is the roster of every patient who
+accepted an invite there, open links included: a member sees the records of
+the streams its membership covers, an administrator all of them. A record
+turns `ended` when the relationship ends, whoever ended it.
 
 
 ### Examples

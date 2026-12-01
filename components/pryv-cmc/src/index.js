@@ -50,6 +50,10 @@ const ET_SYSTEM_SCOPE_UPDATE = ET_SCOPE_UPDATE;
 // offboarding sweep (written by the server only).
 const ET_MEMBER_ACCESS = 'consent/member-access-cmc';
 const ET_MEMBER_REVOKE = 'consent/member-revoke-cmc';
+// Written by the server only, on the requester's side: one record per
+// accepted relationship (counterparty, invite, live or ended), on the stream
+// the invite was published on. Read with `listRelationships`.
+const ET_RELATIONSHIP = 'consent/relationship-cmc';
 
 const EVENT_TYPES_LIFECYCLE = [ET_REQUEST, ET_ACCEPT, ET_REFUSE, ET_REVOKE];
 const EVENT_TYPES_CHAT = [ET_CHAT];
@@ -391,6 +395,8 @@ const errorIds = Object.freeze({
   MEMBER_ACCESS_EXPIRY_OUT_OF_RANGE: 'cmc-member-access-expiry-out-of-range',
   // Too many requests from this membership in the last minute.
   MEMBER_ACCESS_RATE_LIMITED: 'cmc-member-access-rate-limited',
+  // Too many chat messages from this membership (HTTP 429, `Retry-After`).
+  MEMBER_CHAT_RATE_LIMITED: 'cmc-member-chat-rate-limited',
   // A request for the same patient is still running: ask again shortly.
   MEMBER_ACCESS_IN_FLIGHT: 'cmc-member-access-in-flight',
   // A membership offer asked for more than team streams at `read` or
@@ -412,7 +418,9 @@ const errorIds = Object.freeze({
   MEMBER_ACCESS_NOT_RETRYABLE: 'cmc-member-access-not-retryable',
   // An offboarding sweep could not delete every access it minted.
   MEMBER_REVOKE_RESIDUAL: 'cmc-member-revoke-residual',
-  // Chat and alerts from a member to the group are not supported.
+  // A member channel the core does not support: chat or alerts from a member
+  // to the group, a chat update by a member (a member reply on a patient's
+  // chat stream is supported by cores that relay it).
   MEMBER_CHANNEL_NOT_SUPPORTED: 'cmc-member-channel-not-supported',
   // Client-side: the group's core answered without a member access and
   // without a failure, so it does not support member access.
@@ -784,6 +792,109 @@ async function listInviteAccepters (conn, params) {
       };
     });
   return { items };
+}
+
+const RELATIONSHIP_STATES = ['live', 'ended', 'all'];
+const RELATIONSHIP_ID_PREFIX = 'cmcrl_';
+
+function actorOrNull (value) {
+  if (value == null || typeof value !== 'object') return null;
+  if (typeof value.username !== 'string' || value.username === '' ||
+      typeof value.host !== 'string' || value.host === '') return null;
+  // Identity only, whatever else a record carries.
+  return { username: value.username, host: value.host };
+}
+
+function numberOrNull (value) {
+  return (typeof value === 'number' && Number.isFinite(value)) ? value : null;
+}
+
+function relationshipFromEvent (event) {
+  const c = (event && event.content) || {};
+  const counterparty = actorOrNull(c.counterparty);
+  let peerSlug = null;
+  if (counterparty != null) {
+    try { peerSlug = counterpartySlug(counterparty); } catch (_e) { /* not slug-safe: no chat stream either */ }
+  }
+  const features = (c.features != null && typeof c.features === 'object')
+    ? { chat: c.features.chat === true, systemMessaging: c.features.systemMessaging === true }
+    : null;
+  return {
+    relationshipEventId: event.id,
+    counterparty,
+    peerSlug,
+    scopeStreamId: (typeof c.scopeStreamId === 'string' && c.scopeStreamId) ||
+      (event.streamIds && event.streamIds[0]) || event.streamId || null,
+    appCode: (typeof c.appCode === 'string' && c.appCode) || null,
+    inviteEventId: (typeof c.inviteEventId === 'string' && c.inviteEventId) || null,
+    mode: (c.mode === 'single-use' || c.mode === 'open-link') ? c.mode : null,
+    membership: c.membership === true,
+    features,
+    state: (typeof c.state === 'string' && c.state) || null,
+    acceptedAt: numberOrNull(c.acceptedAt),
+    endedAt: numberOrNull(c.endedAt),
+    endedBy: (typeof c.endedBy === 'string' && c.endedBy) || null,
+    time: numberOrNull(event.time)
+  };
+}
+
+/**
+ * List the relationship records (`consent/relationship-cmc`) under a stream:
+ * the roster of who accepted the invites published there, single-use and
+ * open-link alike. The requester's core writes one record per accepted
+ * relationship (identity and state only, no endpoint or token), keeps it
+ * `live` while the relationship lasts and marks it `ended` when it ends.
+ * Reads recursively, so a group's stream lists the records of its sub-teams.
+ * Works with a membership connection: a member sees the records of the
+ * streams its membership covers (pass one of its team streams).
+ *
+ * Relationships accepted before the core wrote these records have none: use
+ * `listInvites` (single-use) or `listInviteAccepters` (owner) for those.
+ * Only events with a server-made id (`cmcrl_` prefix) are listed: on a core
+ * that does not write records, an event of that type written by a client is
+ * ignored rather than taken for a roster entry.
+ *
+ * One `events.get` call, newest first (by first accept). `limit` bounds the
+ * events read, so with a `state` filter fewer may be returned; `truncated`
+ * true means more records may exist: page back with `toTime` (records'
+ * `time`). A `toTime` without `fromTime` reads from the beginning (the API
+ * alone would read only the 24 hours before it).
+ *
+ * @param {Object} conn
+ * @param {Object} [params]
+ * @param {string} [params.scopeStreamId=':_cmc:apps']
+ * @param {'live'|'ended'|'all'} [params.state='live']
+ * @param {number} [params.limit=1000]
+ * @param {number} [params.fromTime] - first accept at or after (seconds)
+ * @param {number} [params.toTime]   - first accept at or before (seconds)
+ * @returns {Promise<{relationships:Array, truncated:boolean}>}
+ */
+async function listRelationships (conn, params) {
+  params = params || {};
+  const state = params.state || 'live';
+  if (!RELATIONSHIP_STATES.includes(state)) {
+    throw new Error('listRelationships: params.state must be one of ' + RELATIONSHIP_STATES.join(', '));
+  }
+  const limit = params.limit || 1000;
+  const query = {
+    streams: [params.scopeStreamId || NS_APPS],
+    types: [ET_RELATIONSHIP],
+    limit
+  };
+  if (params.fromTime != null) query.fromTime = params.fromTime;
+  if (params.toTime != null) {
+    query.toTime = params.toTime;
+    if (params.fromTime == null) query.fromTime = 0;
+  }
+  const events = (await conn.apiOne('events.get', query, 'events')) || [];
+  const relationships = events
+    // Only the server writes these ids (`events.create` takes cuid ids only):
+    // on a core without the record, the type is unprotected and any token
+    // with `contribute` could write a look-alike.
+    .filter(function (e) { return e != null && typeof e.id === 'string' && e.id.startsWith(RELATIONSHIP_ID_PREFIX); })
+    .map(relationshipFromEvent)
+    .filter(function (r) { return state === 'all' || r.state === state; });
+  return { relationships, truncated: events.length >= limit };
 }
 
 /**
@@ -1508,6 +1619,14 @@ async function listAcceptedRelationships (conn, params) {
  * Send a chat message. Posts `message/chat-cmc` to
  * `<scopeStreamId>:chats:<peerSlug>`.
  *
+ * A group member may reply on a patient's chat stream of its teams with its
+ * membership connection (cores that relay member chat; `contribute` or
+ * `manage` on the stream): the group's core sends it as the group and stamps
+ * `content.sentBy` (the member) on both sides. Past the core's per-membership
+ * budget the write is refused with HTTP 429, `error.data.id`
+ * `cmc-member-chat-rate-limited` and a `Retry-After` header. API errors are
+ * thrown as is.
+ *
  * @param {Object} conn
  * @param {Object} params
  * @param {string} params.scopeStreamId
@@ -1988,8 +2107,9 @@ function isMemberAccessRetryable (err) {
  * @param {number}  [params.completionTimeoutMs=60000]
  * @param {number}  [params.completionPollIntervalMs=300]
  * @returns {Promise<{revokeEventId:string, status:string}>} throws CmcError when refused or
- *   failed: an app token may not delete the back-channel the member's core minted
- *   (`cmc-revoke-forbidden`), leave with a personal token
+ *   failed. Token: a personal token, or (cores that allow it) an app token holding
+ *   `contribute` or `manage` on the membership's scope stream on the member's
+ *   account; otherwise `cmc-revoke-forbidden`, leave with a personal token
  */
 async function leaveMembership (conn, params) {
   if (params == null) throw new Error('leaveMembership: params required');
@@ -2632,6 +2752,7 @@ module.exports = {
   ET_SYSTEM_SCOPE_UPDATE,
   ET_MEMBER_ACCESS,
   ET_MEMBER_REVOKE,
+  ET_RELATIONSHIP,
   EVENT_TYPES_LIFECYCLE,
   EVENT_TYPES_CHAT,
   EVENT_TYPES_SYSTEM,
@@ -2657,6 +2778,7 @@ module.exports = {
   listInvites,
   getInviteStatus,
   listInviteAccepters,
+  listRelationships,
   revokeRelationship,
   invalidateCapability,
   proposeScopeUpdate,

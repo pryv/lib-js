@@ -42,4 +42,8 @@ describe('[CMCTY] typings', function () {
   it('[CMCTY3] readOffer: capabilityState is open, consumed, invalidated or null', function () {
     expect(compile('offer.ts')).to.deep.equal([]);
   });
+
+  it('[CMCTY4] relationship records, member chat sentBy and the waiting revokeMembership', function () {
+    expect(compile('relationships.ts')).to.deep.equal([]);
+  });
 });
