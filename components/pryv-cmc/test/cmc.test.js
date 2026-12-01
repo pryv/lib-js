@@ -714,7 +714,7 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
         handlers: {
           'events.create': function (params) {
             if (opts.createError) throw opts.createError;
-            return { event: { id: 'rev-9', streamIds: params.streamIds, content: { ...params.content, status: 'pending' } } };
+            return { event: { id: 'rev-9', streamIds: params.streamIds, createdBy: opts.createdBy || 'caller-acc', content: { ...params.content, status: 'pending' } } };
           },
           'events.getOne': function (params) {
             if (params.id === 'mreq-9') {
@@ -775,7 +775,10 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
 
     it('[LVSYN5] a revoke that deleted the connection\'s own access (its token refused while waiting) resolves completed', async function () {
       const gone = Object.assign(new Error('invalid token'), { innerObject: { id: 'invalid-access-token' } });
-      expect(await cmc.revokeAcceptance(revokeConn(['pending', gone]), { accessId: 'self', scopeStreamId: ':_cmc:apps:x', ...FAST }))
+      expect(await cmc.revokeAcceptance(revokeConn(['pending', gone], { createdBy: 'self' }), { accessId: 'self', scopeStreamId: ':_cmc:apps:x', ...FAST }))
+        .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
+      // the author may carry a caller id, an access id a serial
+      expect(await cmc.revokeAcceptance(revokeConn([gone], { createdBy: 'self:2 my-caller' }), { accessId: 'self', scopeStreamId: ':_cmc:apps:x', ...FAST }))
         .to.deep.equal({ revokeEventId: 'rev-9', status: 'completed' });
       // Another read error is thrown as is.
       const boom = Object.assign(new Error('boom'), { innerObject: { id: 'unexpected-error' } });
@@ -790,6 +793,23 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       expect(err).to.be.instanceOf(cmc.CmcError);
       expect(err.id).to.equal(cmc.errorIds.CAPABILITY_TIMEOUT);
       expect(err.cause).to.deep.equal({ revokeEventId: 'rev-9' });
+    });
+
+    it('[LVSYN7] a token refused while waiting on a revoke of ANOTHER access: CmcError cmc-revoke-outcome-unknown, not completed', async function () {
+      const gone = Object.assign(new Error('invalid token'), { innerObject: { id: 'invalid-access-token' } });
+      for (const createdBy of ['personal-acc', undefined]) {
+        const conn = makeStubConnection({
+          handlers: {
+            'events.create': function (params) { return { event: { id: 'rev-9', createdBy, content: { ...params.content, status: 'pending' } } }; },
+            'events.getOne': function () { throw gone; }
+          }
+        });
+        let err;
+        try { await cmc.leaveMembership(conn, { accessId: 'bc-9', scopeStreamId: ':_cmc:apps:practice', ...FAST }); } catch (e) { err = e; }
+        expect(err, String(createdBy)).to.be.instanceOf(cmc.CmcError);
+        expect(err.id).to.equal(cmc.errorIds.REVOKE_OUTCOME_UNKNOWN);
+        expect(err.cause).to.deep.equal({ revokeEventId: 'rev-9', error: gone });
+      }
     });
   });
 
@@ -3144,16 +3164,61 @@ describe('[CMCM] @pryv/cmc group membership', function () {
 
     it('[CMCMD7] revokeMembership writes consent/revoke-cmc for the membership access', async function () {
       const conn = makeStubConnection({ handlers: { 'events.create': function (params) { return { event: { id: 'rev-m', content: params.content } }; } } });
-      const r = await cmc.revokeMembership(conn, { membershipAccessId: 'membership-1', scopeStreamId: ':_cmc:apps:practice', reason: { en: 'left the practice' } });
+      const r = await cmc.revokeMembership(conn, { membershipAccessId: 'membership-1', scopeStreamId: ':_cmc:apps:practice', reason: { en: 'left the practice' }, waitForCompletion: false });
       expect(conn.calls[0].params).to.deep.equal({
         streamIds: [':_cmc:apps:practice'],
         type: 'consent/revoke-cmc',
         content: { accessId: 'membership-1', reason: { en: 'left the practice' } }
       });
-      expect(r).to.deep.equal({ revokeEventId: 'rev-m' });
+      expect(r).to.deep.equal({ revokeEventId: 'rev-m', status: 'pending' });
       let err;
       try { await cmc.revokeMembership(conn, { membershipAccessId: 'membership-1' }); } catch (e) { err = e; }
       expect(err).to.be.instanceOf(Error);
+    });
+
+    describe('[RVMB] revokeMembership waits for the outcome like the other revoke helpers', function () {
+      function adminConn (statuses, opts) {
+        opts = opts || {};
+        let reads = 0;
+        return makeStubConnection({
+          handlers: {
+            'events.create': function (params) {
+              if (opts.createError) throw opts.createError;
+              return { event: { id: 'rev-m', content: { ...params.content, status: 'pending' } } };
+            },
+            'events.getOne': function (params) {
+              expect(params.id).to.equal('rev-m');
+              const s = statuses[Math.min(reads++, statuses.length - 1)];
+              return { event: { id: 'rev-m', content: typeof s === 'string' ? { status: s } : s } };
+            }
+          }
+        });
+      }
+      const PARAMS = { membershipAccessId: 'membership-1', scopeStreamId: ':_cmc:apps:practice', completionPollIntervalMs: 1 };
+
+      it('[RVMB1] resolves { revokeEventId, status: completed } once the trigger completes', async function () {
+        const conn = adminConn(['pending', 'completed']);
+        expect(await cmc.revokeMembership(conn, PARAMS)).to.deep.equal({ revokeEventId: 'rev-m', status: 'completed' });
+        expect(conn.calls.filter(c => c.method === 'events.getOne')).to.have.length(2);
+      });
+
+      it('[RVMB2] throws CmcError on a failed trigger (failure reason) and on a write refused with cmc-revoke-forbidden', async function () {
+        let err;
+        try {
+          await cmc.revokeMembership(adminConn([{ status: 'failed', failure: { reason: 'cmc-revoke-delete-failed' } }]), PARAMS);
+        } catch (e) { err = e; }
+        expect(err).to.be.instanceOf(cmc.CmcError);
+        expect(err.id).to.equal(cmc.errorIds.REVOKE_DELETE_FAILED);
+        expect(err.cause).to.deep.include({ revokeEventId: 'rev-m', reason: 'cmc-revoke-delete-failed' });
+        const apiError = Object.assign(new Error('forbidden'), { innerObject: { id: 'forbidden', data: { id: 'cmc-revoke-forbidden' } } });
+        const refused = adminConn([], { createError: apiError });
+        err = null;
+        try { await cmc.revokeMembership(refused, PARAMS); } catch (e) { err = e; }
+        expect(err).to.be.instanceOf(cmc.CmcError);
+        expect(err.id).to.equal(cmc.errorIds.REVOKE_FORBIDDEN);
+        expect(err.cause).to.equal(apiError);
+        expect(refused.calls.map(c => c.method)).to.deep.equal(['events.create']);
+      });
     });
   });
 

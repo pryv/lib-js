@@ -174,6 +174,10 @@ const revoked = await cmc.revokeRelationship(conn, {
 // `waitForCompletion: false` resolves right after the write ({ status: 'pending' });
 // `completionTimeoutMs` (default 60000) bounds the wait, then CmcError
 // 'cmc-capability-timeout' with err.cause.revokeEventId (the revoke may still complete).
+// A revoke of the connection's own access resolves 'completed' when its token stops
+// working; a token refused while waiting on any other revoke throws
+// 'cmc-revoke-outcome-unknown' (err.cause.revokeEventId): read the outcome again with a
+// valid token.
 
 // Withdraw an invite: an open-link invite, or a single-use invite nobody
 // accepted yet (open-pryv.io 2.0.0-rc.56 and later; a no-op once accepted).
@@ -610,6 +614,9 @@ await cmc.revokeMembership(admin, {
   membershipAccessId: members[0].membershipAccessId,
   scopeStreamId: members[0].scopeStreamId
 });
+// Resolves { revokeEventId, status: 'completed' } and throws like revokeRelationship
+// (waitForCompletion: false resolves right after the write). Use the group's personal
+// token: an app token cannot end a membership (cmc-revoke-forbidden).
 // The group's core then sweeps the accesses it created for that member on
 // patients' accounts, and records the sweep:
 const { items } = await cmc.listSweeps(admin, { membershipAccessId: members[0].membershipAccessId });

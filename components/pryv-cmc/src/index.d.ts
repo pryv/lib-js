@@ -195,6 +195,8 @@ declare module '@pryv/cmc' {
     readonly REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed';
     readonly REVOKE_FORBIDDEN: 'cmc-revoke-forbidden';
     readonly REVOKE_NO_PEER_ENDPOINT: 'cmc-revoke-no-peer-endpoint';
+    /** Client-side: the token was refused while a revoke helper waited, and the revoke did not name that token's own access; `cause.revokeEventId`. */
+    readonly REVOKE_OUTCOME_UNKNOWN: 'cmc-revoke-outcome-unknown';
     readonly SCOPE_UPDATE_TARGET_STREAM_MISMATCH: 'cmc-scope-update-target-stream-mismatch';
     readonly USER_CHOICE_NOT_ALLOWED: 'cmc-consent-user-choice-not-allowed';
     // Group membership: refused at write (`error.data.id`)
@@ -747,11 +749,12 @@ declare module '@pryv/cmc' {
 
   export function listMembers(conn: any): Promise<MemberRecord[]>;
 
+  /** End a membership; waits and throws like `revokeRelationship` (use the group's personal token). */
   export function revokeMembership(conn: any, params: {
     membershipAccessId: string;
     scopeStreamId: string;
     reason?: Record<string, string>;
-  }): Promise<{ revokeEventId: string }>;
+  } & RevokeCompletionOptions): Promise<RevokeResult>;
 
   /** `'vanished'`: the membership access was found gone by the server's periodic check while accesses minted for the member remained. */
   export type SweepReason = 'revoke' | 'accesses.delete' | 'expired' | 'narrowed' | 'detach' | 'account-deleted' | 'vanished';

@@ -371,6 +371,9 @@ const errorIds = Object.freeze({
   REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed',
   REVOKE_FORBIDDEN: 'cmc-revoke-forbidden',
   REVOKE_NO_PEER_ENDPOINT: 'cmc-revoke-no-peer-endpoint',
+  // Client-side: the token was refused while a revoke helper waited for an
+  // outcome, and the revoke did not name that token's own access.
+  REVOKE_OUTCOME_UNKNOWN: 'cmc-revoke-outcome-unknown',
   SCOPE_UPDATE_TARGET_STREAM_MISMATCH: 'cmc-scope-update-target-stream-mismatch',
   USER_CHOICE_NOT_ALLOWED: 'cmc-consent-user-choice-not-allowed',
   // Group membership, refused when the trigger is written (`error.data.id`).
@@ -869,10 +872,25 @@ const REVOKE_COMPLETION_POLL_INTERVAL_MS = 300;
  *     failure (`{ reason, detail }`) with `revokeEventId`;
  *   - `cmc-capability-timeout` when no outcome arrives in time (the revoke
  *     may still complete: read the event `revokeEventId` from `cause`).
- * A revoke that deletes the very access the connection uses (a self-revoke)
- * leaves no token to read the outcome with: it resolves `completed` when the
- * token is refused while waiting, since only that deletion ends it.
+ * A revoke that deletes the very access the connection uses (a self-revoke:
+ * the trigger's author, `event.createdBy`, is the access it names) leaves no
+ * token to read the outcome with: it resolves `completed` when the token is
+ * refused while waiting, since only that deletion ends it. A token refused
+ * on any other revoke (a session that expired, an access deleted meanwhile)
+ * says nothing of the outcome: `CmcError` `cmc-revoke-outcome-unknown`,
+ * `cause` `{ revokeEventId, error }`.
  */
+function isSelfRevoke (event, content) {
+  const author = event && typeof event.createdBy === 'string' ? accessIdBase(event.createdBy) : null;
+  return author != null && typeof content.accessId === 'string' && author === accessIdBase(content.accessId);
+}
+
+// The access id alone: `createdBy` may append the caller id after a space,
+// and an access id may carry a `:<serial>` suffix.
+function accessIdBase (ref) {
+  return ref.split(' ')[0].split(':')[0];
+}
+
 async function writeRevoke (conn, scopeStreamId, content, opts, action) {
   let event;
   try {
@@ -900,7 +918,9 @@ async function writeRevoke (conn, scopeStreamId, content, opts, action) {
   } catch (err) {
     const inner = err && err.innerObject;
     if (inner && inner.id === 'invalid-access-token') {
-      return { revokeEventId: event.id, status: 'completed' };
+      if (isSelfRevoke(event, content)) return { revokeEventId: event.id, status: 'completed' };
+      throw new CmcError('CMC ' + action + ': the token was refused while waiting for the outcome of ' + event.id,
+        errorIds.REVOKE_OUTCOME_UNKNOWN, { revokeEventId: event.id, error: err });
     }
     if (err instanceof CmcError && err.id === errorIds.CAPABILITY_TIMEOUT) {
       throw new CmcError(err.message, err.id, { revokeEventId: event.id });
@@ -2113,12 +2133,21 @@ async function listMembers (conn) {
  * sweeps the accesses it created for this member on patients' accounts
  * (follow it with `listSweeps` / `getSweepStatus`).
  *
+ * Waits for the revoke's outcome and throws like `revokeRelationship` (see
+ * writeRevoke): `cmc-revoke-forbidden` when the token may not delete the
+ * membership access (use the group's personal token: an app token, even one
+ * holding the team streams, cannot end a membership), the failure reason
+ * when the trigger fails.
+ *
  * @param {Object} conn
  * @param {Object} params
  * @param {string} params.membershipAccessId
  * @param {string} params.scopeStreamId    - group's stream the revoke is written on (`scopeStreamId` from listMembers)
  * @param {Object} [params.reason]
- * @returns {Promise<{revokeEventId:string}>}
+ * @param {boolean} [params.waitForCompletion=true] - wait for the server's outcome (see writeRevoke)
+ * @param {number}  [params.completionTimeoutMs=60000]
+ * @param {number}  [params.completionPollIntervalMs=300]
+ * @returns {Promise<{revokeEventId:string, status:string}>}
  */
 async function revokeMembership (conn, params) {
   if (params == null || !params.membershipAccessId || !params.scopeStreamId) {
@@ -2126,12 +2155,7 @@ async function revokeMembership (conn, params) {
   }
   const content = { accessId: params.membershipAccessId };
   if (params.reason) content.reason = params.reason;
-  const event = await conn.apiOne('events.create', {
-    streamIds: [params.scopeStreamId],
-    type: ET_REVOKE,
-    content
-  }, 'event');
-  return { revokeEventId: event.id };
+  return writeRevoke(conn, params.scopeStreamId, content, params, 'membership revoke');
 }
 
 function sweepRecordFromEvent (event) {
