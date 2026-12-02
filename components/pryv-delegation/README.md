@@ -93,12 +93,23 @@ const created = await delegation.createAccount({
   username: 'kid-account',
   email: 'guardian+kid@example.com', // optional
   password: 'a-strong-password',     // optional (random if omitted)
-  core: 'core-2'                     // optional target core (default: your own)
+  core: 'core-2',                    // optional target core (default: your own)
+  invitationToken: 'a-token'         // where the platform's registration needs one
 });
 // created = { delegation: { relId, controlled: { username, hostSlug }, status: 'active', activatedAt }, apiEndpoint? }
 ```
 
 `createAccount` with **no** `email`/`password` yields an account reachable only through delegates until a delegate sets a password.
+
+
+## Limits and invitation tokens (core 2.0.0-rc.99 or later)
+
+- **Invites expire** 30 days after they are made. An expired invite is left out of `listDelegates` / `listControlled` (an account-transfer invite stays listed for its owner), no longer blocks a new `requestAttach` to the same delegate, and `acceptAttach` on it throws `delegation-invite-expired` (410).
+- **Pending invites are limited** on both sides (50 received by a delegate, 20 sent by an account, by default; set by the platform). Past either, `requestAttach` throws `delegation-too-many-pending-invites` (429) with `err.data.side`: `'received'` (the delegate must answer some of its invites first) or `'sent'` (cancel some of yours; `err.data.limit` gives the limit). Invites sent for an account transfer are outside both limits.
+- **`refuseAttach` refuses pending invites only:** on an active or stale relationship it throws `delegation-not-found` (404). A delegate leaves an active relationship through the controlled account's `detachDelegate`.
+- **`createAccount` follows the registration policy** of the core that creates the account, unless the platform opts out: where registration needs an invitation token, pass `invitationToken` (a stored token is consumed, and given back if the creation fails); without a valid one the call rejects with `invitationToken-invalid` (400). While the platform setup is pending it rejects with `forbidden` (403). One account creates at most a set number of accounts a day (20 by default): past it, `delegation-too-many-accounts-created` (429, `err.data: { limit, retryAfterSeconds }`). An email already held by another account rejects with `item-already-exists` (409, `data: { email }`).
+- `invitationToken-invalid`, `forbidden` and `item-already-exists` are not `delegation-*` ids: they reject as plain `pryv` API errors (`err.innerObject.id`), not as a `DelegationError`.
+- The core marks `listDelegates` / `listControlled` answers cut at 20 000 entries of one status with `truncated: true`; these helpers return the array only.
 
 
 ## Detach requires a genuine login on B
@@ -142,8 +153,12 @@ const { DelegationError, errorIds } = require('@pryv/delegation');
 | `ALREADY_EXISTS` | `delegation-already-exists` | `requestAttach` duplicates an existing invite/relationship. |
 | `UNKNOWN_USERNAME` | `delegation-unknown-username` | The target username does not resolve to an account. |
 | `SELF_NOT_ALLOWED` | `delegation-self-not-allowed` | An account may not delegate to itself. |
-| `INVITE_EXPIRED` | `delegation-invite-expired` | `acceptAttach` on an expired invite. |
+| `INVITE_EXPIRED` | `delegation-invite-expired` | `acceptAttach` on an expired invite (410). |
+| `TOO_MANY_PENDING_INVITES` | `delegation-too-many-pending-invites` | From core 2.0.0-rc.99: `requestAttach` past the pending-invite limit (429, `data.side` `'received'` or `'sent'`). |
+| `TOO_MANY_ACCOUNTS_CREATED` | `delegation-too-many-accounts-created` | From core 2.0.0-rc.99: `createAccount` past the daily limit (429 + `Retry-After`, `data: { limit, retryAfterSeconds }`). |
 | `USERNAME_TAKEN` | `delegation-username-taken` | `createAccount` username already claimed. |
+| `INVALID_USERNAME` | `delegation-invalid-username` | `createAccount` username does not follow the registration rules. |
+| `INVALID_KEEP_LIST` | `delegation-invalid-keep-list` | `detachDelegate` `keepAccessIds` names an access that is not a consent grant of the relationship. |
 | `UNKNOWN_CORE` | `delegation-unknown-core` | `createAccount` target `core` not known to the platform. |
 | `CREATION_FAILED` | `delegation-creation-failed` | Account creation failed (rolled back). |
 | `DELIVERY_FAILED` | `delegation-delivery-failed` | Cross-core delivery to the counterparty core failed. |

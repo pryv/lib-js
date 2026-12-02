@@ -24,11 +24,15 @@ declare module '@pryv/delegation' {
     | 'delegation-invite-expired'
     | 'delegation-not-active'
     | 'delegation-username-taken'
+    | 'delegation-invalid-username'
     | 'delegation-unknown-core'
     | 'delegation-creation-failed'
     | 'delegation-personal-token-required'
     | 'delegation-mirror-not-stale'
-    | 'delegation-grant-requires-owner';
+    | 'delegation-grant-requires-owner'
+    | 'delegation-invalid-keep-list'
+    | 'delegation-too-many-pending-invites'
+    | 'delegation-too-many-accounts-created';
 
   export const errorIds: {
     readonly CLIENTDATA_FORBIDDEN: 'delegation-clientdata-forbidden';
@@ -46,11 +50,17 @@ declare module '@pryv/delegation' {
     readonly INVITE_EXPIRED: 'delegation-invite-expired';
     readonly NOT_ACTIVE: 'delegation-not-active';
     readonly USERNAME_TAKEN: 'delegation-username-taken';
+    readonly INVALID_USERNAME: 'delegation-invalid-username';
     readonly UNKNOWN_CORE: 'delegation-unknown-core';
     readonly CREATION_FAILED: 'delegation-creation-failed';
     readonly PERSONAL_TOKEN_REQUIRED: 'delegation-personal-token-required';
     readonly MIRROR_NOT_STALE: 'delegation-mirror-not-stale';
     readonly GRANT_REQUIRES_OWNER: 'delegation-grant-requires-owner';
+    readonly INVALID_KEEP_LIST: 'delegation-invalid-keep-list';
+    /** Core 2.0.0-rc.99+: `requestAttach` past the pending-invite limit (429, `data.side` `'received'` or `'sent'`). */
+    readonly TOO_MANY_PENDING_INVITES: 'delegation-too-many-pending-invites';
+    /** Core 2.0.0-rc.99+: `createAccount` past the daily limit (429 + `Retry-After`, `data: { limit, retryAfterSeconds }`). */
+    readonly TOO_MANY_ACCOUNTS_CREATED: 'delegation-too-many-accounts-created';
   };
 
   /** Typed delegation failure surfaced by {@link Delegation} methods. */
@@ -122,6 +132,11 @@ declare module '@pryv/delegation' {
     password?: string;
     core?: string;
     language?: string;
+    /**
+     * Invitation token, where the platform's registration needs one (core 2.0.0-rc.99+; without a valid one the core
+     * answers `400 invitationToken-invalid`, a plain API error). An older core ignores it.
+     */
+    invitationToken?: string;
   };
 
   export type CreateAccountResult = {
@@ -144,6 +159,7 @@ declare module '@pryv/delegation' {
     readonly connection: any;
 
     // B side (the controlled account)
+    /** Core 2.0.0-rc.99+: past the pending-invite limit, 429 `delegation-too-many-pending-invites`. */
     requestAttach(delegateUsername: string): Promise<DelegationRecord>;
     cancelInvite(delegateUsername: string): Promise<void>;
     listDelegates(): Promise<DelegateRecord[]>;
@@ -153,13 +169,18 @@ declare module '@pryv/delegation' {
     // A side (the delegate)
     /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
     acceptAttach(controlledUsername: string): Promise<DelegationRecord>;
+    /** Core 2.0.0-rc.99+: pending invites only; on an active or stale relationship, 404 `delegation-not-found`. */
     refuseAttach(controlledUsername: string): Promise<void>;
     listControlled(): Promise<ControlledRecord[]>;
     dismissControlled(controlledUsername: string): Promise<void>;
     /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
     getToken(controlledUsername: string): Promise<TokenResult>;
     openControlled(controlledUsername: string): Promise<any>;
-    /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
+    /**
+     * Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`.
+     * Core 2.0.0-rc.99+: `params.invitationToken` where registration needs one; 429
+     * `delegation-too-many-accounts-created` past the daily limit.
+     */
     createAccount(params: CreateAccountParams): Promise<CreateAccountResult>;
   }
 }
