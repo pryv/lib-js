@@ -69,6 +69,13 @@ const errorIds = Object.freeze({
    * log in directly before retrying.
    */
   GENUINE_LOGIN_REQUIRED: 'delegation-genuine-login-required',
+  /**
+   * From core 2.0.0-rc.98: a delegate token (a session obtained with
+   * `getToken`) called `getToken`, `acceptAttach` or `createAccount` on the
+   * account it operates. A delegate token does not act as a delegate (no
+   * delegation chains): these calls need a sign-in of the account itself.
+   */
+  CHAIN_NOT_ALLOWED: 'delegation-chain-not-allowed',
   NOT_FOUND: 'delegation-not-found',
   INVITE_EXPIRED: 'delegation-invite-expired',
   NOT_ACTIVE: 'delegation-not-active',
@@ -201,7 +208,8 @@ class Delegation {
   /**
    * B invites a delegate. `POST /delegations/attach-request`.
    * A delegate PAT acting as B MAY call this (that is how a delegate adds a
-   * co-delegate).
+   * co-delegate); it stays allowed from core 2.0.0-rc.98, unlike
+   * `getToken` / `acceptAttach` / `createAccount`.
    *
    * @param {string} delegateUsername  the account to invite as delegate.
    * @returns {Promise<DelegationRecord>} the pending invite record
@@ -268,6 +276,10 @@ class Delegation {
    * A accepts a pending invite from a controlled account.
    * `POST /delegations/controlled/{username}/accept`.
    *
+   * Needs a sign-in of A itself: from core 2.0.0-rc.98, a delegate token
+   * (a connection obtained with {@link getToken} / {@link openControlled}) is
+   * refused with {@link DelegationError} `delegation-chain-not-allowed` (403).
+   *
    * @param {string} controlledUsername  the inviting account.
    * @returns {Promise<DelegationRecord>} `{ relId, controlled:{username},
    *   status:'active', activatedAt }`.
@@ -317,6 +329,11 @@ class Delegation {
    * relationship the mirror flips to `stale` and this throws
    * {@link DelegationError} `delegation-not-active`.
    *
+   * Needs a sign-in of A itself: from core 2.0.0-rc.98, a delegate token
+   * (this connection is itself a delegate session on A) is refused with
+   * {@link DelegationError} `delegation-chain-not-allowed` (403). A delegate
+   * token does not reach the accounts the controlled account manages.
+   *
    * @param {string} controlledUsername  the controlled account.
    * @returns {Promise<{token: string, apiEndpoint: string}>} the delegate PAT
    *   and the controlled account's API base — use them to talk to B directly.
@@ -352,6 +369,9 @@ class Delegation {
    * `POST /delegations/controlled`. `email` / `password` are optional — a
    * password-less account is reachable only through delegates until one sets
    * a password. `core` picks the target core (default = A's own).
+   *
+   * Needs a sign-in of A itself: from core 2.0.0-rc.98, a delegate token is
+   * refused with {@link DelegationError} `delegation-chain-not-allowed` (403).
    *
    * @param {Object} params
    * @param {string} params.username   the new account's username.

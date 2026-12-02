@@ -19,6 +19,7 @@ declare module '@pryv/delegation' {
     | 'delegation-already-exists'
     | 'delegation-delivery-failed'
     | 'delegation-genuine-login-required'
+    | 'delegation-chain-not-allowed'
     | 'delegation-not-found'
     | 'delegation-invite-expired'
     | 'delegation-not-active'
@@ -39,6 +40,8 @@ declare module '@pryv/delegation' {
     readonly ALREADY_EXISTS: 'delegation-already-exists';
     readonly DELIVERY_FAILED: 'delegation-delivery-failed';
     readonly GENUINE_LOGIN_REQUIRED: 'delegation-genuine-login-required';
+    /** Core 2.0.0-rc.98+: a delegate token called `getToken` / `acceptAttach` / `createAccount` (no delegation chains). */
+    readonly CHAIN_NOT_ALLOWED: 'delegation-chain-not-allowed';
     readonly NOT_FOUND: 'delegation-not-found';
     readonly INVITE_EXPIRED: 'delegation-invite-expired';
     readonly NOT_ACTIVE: 'delegation-not-active';
@@ -148,12 +151,15 @@ declare module '@pryv/delegation' {
     detachDelegate(delegateUsername: string, opts?: { keepAccessIds?: string[] }): Promise<void>;
 
     // A side (the delegate)
+    /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
     acceptAttach(controlledUsername: string): Promise<DelegationRecord>;
     refuseAttach(controlledUsername: string): Promise<void>;
     listControlled(): Promise<ControlledRecord[]>;
     dismissControlled(controlledUsername: string): Promise<void>;
+    /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
     getToken(controlledUsername: string): Promise<TokenResult>;
     openControlled(controlledUsername: string): Promise<any>;
+    /** Needs a sign-in of A: from core 2.0.0-rc.98 a delegate token gets 403 `delegation-chain-not-allowed`. */
     createAccount(params: CreateAccountParams): Promise<CreateAccountResult>;
   }
 }

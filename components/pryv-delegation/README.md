@@ -136,6 +136,7 @@ const { DelegationError, errorIds } = require('@pryv/delegation');
 | Constant | String | When |
 |---|---|---|
 | `GENUINE_LOGIN_REQUIRED` | `delegation-genuine-login-required` | `detachDelegate` / `cancelInvite` called without a genuine B login. |
+| `CHAIN_NOT_ALLOWED` | `delegation-chain-not-allowed` | From core 2.0.0-rc.98: `getToken` / `acceptAttach` / `createAccount` called with a delegate token (no delegation chains); use a sign-in of the account itself. `requestAttach` stays allowed. |
 | `NOT_ACTIVE` | `delegation-not-active` | `getToken` on a torn-down / non-active relationship (mirror flips to `stale`). |
 | `NOT_FOUND` | `delegation-not-found` | No relationship for the given username. |
 | `ALREADY_EXISTS` | `delegation-already-exists` | `requestAttach` duplicates an existing invite/relationship. |
