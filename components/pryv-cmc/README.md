@@ -106,6 +106,8 @@ Lifecycle / handler / chat-routing examples: `cmc.errorIds.CAPABILITY_INVALID` (
 
 **Next release** (server-side open-pryv.io 2.0.0-rc.90 and later, both permanent, never retried): `ACCEPT_WITHDRAWN` (`'cmc-accept-withdrawn'`, on the accepter's accept trigger: a queued retry of an accept whose consent ended meanwhile, its accept carrying `withdrawal` or deleted, or that a newer accept for the same counterparty and scope replaced; nothing is minted or delivered again) and `INCOMING_ACCEPT_SUPERSEDED` (`'cmc-incoming-accept-superseded'`, on the requester's core: an accept received before the one the relationship is paired with, refused when retried). Also `MEMBER_CHAT_RATE_LIMITED` (`'cmc-member-chat-rate-limited'`, HTTP 429 with a `Retry-After` header: a group member's chat replies past the core's per-membership budget, see [Replying to a patient](#group-accounts-membership)).
 
+**Counterparty identity and authorship** (server-side, the open-pryv.io release after 2.0.0-rc.98): a core takes a counterparty's `user@host` only on the endpoint that host's platform gives that user, and checks the granted access before recording a relationship. On the accept trigger (`failure.reason`) or on the requester's core when an accept arrives: `COUNTERPARTY_UNVERIFIED` (`'cmc-counterparty-unverified'`, the claimed identity is not the endpoint's; `failure.detail = { claimed, endpoint, cause }`; permanent), `COUNTERPARTY_VERIFICATION_UNAVAILABLE` (`'cmc-counterparty-verification-unavailable'`, the named host's service information could not be read; retried, or accept again later), `CAPABILITY_OFFER_NOT_MINTED` (`'cmc-capability-offer-not-minted'`, the event read through the link is not in its own offer stream; permanent), `INCOMING_ACCEPT_GRANT_MISMATCH` (`'cmc-incoming-accept-grant-mismatch'`, requester side: the granted access was not minted for this account; permanent) and `INCOMING_ACCEPT_GRANT_UNREADABLE` (`'cmc-incoming-accept-grant-unreadable'`, the same check could not be made; retried); `BACK_CHANNEL_ENDPOINT_MISMATCH` (`'cmc-back-channel-endpoint-mismatch'`, accepter side: a back-channel on another endpoint than the verified one; permanent). API errors (`error.data.id`): `MINT_IDENTITY_UNAVAILABLE` (`'cmc-mint-identity-unavailable'`, writing an invite with a capability when the core cannot read its own account's identity; write it again), `PROTECTED_STREAM_GRANT` (`'cmc-protected-stream-grant'`, 403: an app or shared access gave a permission under `:_cmc:_internal`) and `COUNTERPARTY_NOT_AUTHOR` (`'cmc-counterparty-not-author'`, 403: a counterparty access, the peer's token on your account, changed a chat or system message it did not create).
+
 The full list lives in [`src/index.js`](src/index.js) (and the typed mirror in [`src/index.d.ts`](src/index.d.ts)).
 
 `cmc.CmcError` is a typed `Error` subclass carrying `.id` (one of `errorIds.*`) and `.cause` (the server's raw `failure` object, or the API error it wraps). It's thrown by `acceptInvite` on `status: 'failed'` (and before writing anything when the offer read shows the link already consumed or invalidated) and by the membership helpers below.
@@ -402,6 +404,9 @@ await cmc.sendChat(conn, {
 // by the sending core, not checked here: show it under `from` ("Practice, written by
 // dr-who"), never as the author on its own. A `sentBy` without `from` is a member reply
 // written on this account, stamped by this core. Clients never send either field.
+// Never assume `sentBy.username`: depending on the group's setting, a reply may carry
+// `sentBy: { pseudonym }` (a team member's stable id within the group, never an account)
+// or no `sentBy` at all (typed `ChatSentBy`).
 
 await cmc.sendSystemAlert(conn, {
   scopeStreamId: ':_cmc:apps:my-app',
@@ -614,6 +619,22 @@ HTTP 429, `error.data.id === 'cmc-member-chat-rate-limited'` and a `Retry-After`
 header: `sendChat` throws the API error as is, read
 `err.innerObject.data.id`. A patient core older than this feature stores
 `sentBy` as received, without checking its shape.
+
+**What a reply discloses of the member** (cores from the open-pryv.io release
+after 2.0.0-rc.98) is the group's setting `memberAttribution`, read and set by
+the owner or a delegate administrator (personal token) with the plain API
+methods `account.getGroupSettings` / `account.setGroupSettings`
+(`conn.apiOne('account.setGroupSettings', { memberAttribution: 'pseudonym' },
+'groupSettings')`, typed in `pryv`). `member` (the default): the patient
+receives `sentBy: { username, host }`; `pseudonym`: `sentBy: { pseudonym }`
+(`mp_` and 22 base64url characters, the same for one member across the
+group's patients, never an account); `none`: no `sentBy`. The group's own copy
+keeps the member's account, with `disclosure` (and the `pseudonym`) when less
+was sent. So **never assume `sentBy.username`** on either side: show a
+pseudonym as "a team member" and an absent `sentBy` as the group. The setting
+covers chat only: the member access a member opens on a patient still names
+the member. The patient's back-channel cannot change a member's reply on the
+group's copy (`cmc-counterparty-not-author`).
 
 `requestMemberAccess` is answered synchronously: the group's core creates the
 access on the patient's account through the patient's grant and returns it in

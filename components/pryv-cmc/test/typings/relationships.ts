@@ -6,7 +6,7 @@
 import {
   listRelationships, revokeMembership, sendChat, errorIds, ET_RELATIONSHIP, CmcError
 } from '@pryv/cmc';
-import type { RelationshipRosterEntry, ChatMessageContent, RevokeResult, CmcActor } from '@pryv/cmc';
+import type { RelationshipRosterEntry, ChatMessageContent, ChatSentBy, RevokeResult, CmcActor } from '@pryv/cmc';
 
 export const type: 'consent/relationship-cmc' = ET_RELATIONSHIP;
 
@@ -30,10 +30,11 @@ export const later: RelationshipRosterEntry['state'] = 'some-later-state';
 // `from` is the author; `sentBy` is shown under it, never in its place.
 export function author (content: ChatMessageContent): string {
   const label = (a: CmcActor): string => a.username + '@' + a.host;
+  const member = (s: ChatSentBy): string => 'username' in s && s.username != null ? label(s) : 'a team member (' + s.pseudonym + ')';
   if (content.from != null) {
-    return content.sentBy != null ? label(content.from) + ', written by ' + label(content.sentBy) : label(content.from);
+    return content.sentBy != null ? label(content.from) + ', written by ' + member(content.sentBy) : label(content.from);
   }
-  return content.sentBy != null ? label(content.sentBy) : 'me';
+  return content.sentBy != null ? member(content.sentBy) : 'me';
 }
 
 export async function reply (membership: any, peerSlug: string): Promise<string | null> {

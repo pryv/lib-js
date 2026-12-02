@@ -46,4 +46,8 @@ describe('[CMCTY] typings', function () {
   it('[CMCTY4] relationship records, member chat sentBy and the waiting revokeMembership', function () {
     expect(compile('relationships.ts')).to.deep.equal([]);
   });
+
+  it('[CMCTY5] member chat sentBy: account, pseudonym or absent; counterparty identity and authorship error ids', function () {
+    expect(compile('sentBy.ts')).to.deep.equal([]);
+  });
 });

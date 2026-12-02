@@ -126,7 +126,16 @@ declare module '@pryv/cmc' {
     | 'cmc-offer-stream-not-offerable'
     | 'cmc-invalidate-link-scope-mismatch'
     | 'cmc-accept-withdrawn'
-    | 'cmc-incoming-accept-superseded';
+    | 'cmc-incoming-accept-superseded'
+    | 'cmc-counterparty-unverified'
+    | 'cmc-counterparty-verification-unavailable'
+    | 'cmc-capability-offer-not-minted'
+    | 'cmc-incoming-accept-grant-mismatch'
+    | 'cmc-incoming-accept-grant-unreadable'
+    | 'cmc-back-channel-endpoint-mismatch'
+    | 'cmc-mint-identity-unavailable'
+    | 'cmc-protected-stream-grant'
+    | 'cmc-counterparty-not-author';
 
   export const errorIds: {
     readonly CAPABILITY_INVALID: 'cmc-capability-invalid';
@@ -193,7 +202,26 @@ declare module '@pryv/cmc' {
     readonly ACCEPT_WITHDRAWN: 'cmc-accept-withdrawn';
     /** Requester side: an accept received before the one the relationship is paired with (a later accept replaced it), refused when retried, never retried (open-pryv.io 2.0.0-rc.90+). */
     readonly INCOMING_ACCEPT_SUPERSEDED: 'cmc-incoming-accept-superseded';
+    // Counterparty identity check (open-pryv.io release after 2.0.0-rc.98)
+    /** The counterparty's claimed identity is not the one its endpoint belongs to; `failure.detail = { claimed, endpoint, cause }`. Permanent. */
+    readonly COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified';
+    /** The named host's service information could not be read; retried. */
+    readonly COUNTERPARTY_VERIFICATION_UNAVAILABLE: 'cmc-counterparty-verification-unavailable';
+    /** The event read through the capability URL is not in that capability's own offer stream. Permanent. */
+    readonly CAPABILITY_OFFER_NOT_MINTED: 'cmc-capability-offer-not-minted';
+    /** Requester side: the granted access was not minted for this account (`failure.detail.cause`). Permanent. */
+    readonly INCOMING_ACCEPT_GRANT_MISMATCH: 'cmc-incoming-accept-grant-mismatch';
+    /** Requester side: the granted access could not be checked; retried. */
+    readonly INCOMING_ACCEPT_GRANT_UNREADABLE: 'cmc-incoming-accept-grant-unreadable';
+    /** Accepter side: a back-channel named another endpoint than the verified one. Permanent. */
+    readonly BACK_CHANNEL_ENDPOINT_MISMATCH: 'cmc-back-channel-endpoint-mismatch';
+    /** API error on writing an invite: the core could not read its own account's identity; write it again. */
+    readonly MINT_IDENTITY_UNAVAILABLE: 'cmc-mint-identity-unavailable';
     readonly PROTECTED_EVENT_WRITE: 'cmc-protected-event-write';
+    /** 403: an app or shared access gave a permission under `:_cmc:_internal` on `accesses.create` / `accesses.update`. */
+    readonly PROTECTED_STREAM_GRANT: 'cmc-protected-stream-grant';
+    /** 403: a counterparty access changed a chat or system message it did not create. */
+    readonly COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author';
     readonly REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed';
     readonly REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed';
     readonly REVOKE_FORBIDDEN: 'cmc-revoke-forbidden';
@@ -598,6 +626,35 @@ declare module '@pryv/cmc' {
 
   // --- Level-1: cross-direction ---
 
+  /**
+   * `sentBy` naming the member's account: what a patient receives from a group
+   * in the `member` mode (the default), and what the group's own copy always
+   * holds. On the group's copy, `disclosure` and `pseudonym` record what the
+   * patient was sent when the group discloses less (cores from the release
+   * after open-pryv.io 2.0.0-rc.98).
+   */
+  export type ChatSentByAccount = CmcActor & {
+    /** On the group's copy only: the patient received `{ pseudonym }` (`'pseudonym'`) or no `sentBy` (`'none'`). */
+    disclosure?: 'pseudonym' | 'none';
+    /** On the group's copy only, with `disclosure: 'pseudonym'`: the pseudonym the patient received. */
+    pseudonym?: string;
+  };
+
+  /**
+   * `sentBy` a patient receives from a group in the `pseudonym` mode: a stable
+   * id of the member within the group (`mp_` and 22 base64url characters), the
+   * same across the group's patients, never an account.
+   */
+  export type ChatSentByPseudonym = {
+    pseudonym: string;
+    username?: never;
+    host?: never;
+    disclosure?: never;
+  };
+
+  /** A group member's reply: its account, or its pseudonym within the group. */
+  export type ChatSentBy = ChatSentByAccount | ChatSentByPseudonym;
+
   /** Content of a `message/chat-cmc` event. */
   export type ChatMessageContent = {
     content: string;
@@ -610,8 +667,12 @@ declare module '@pryv/cmc' {
      * by dr-who"), never as the author on its own. Without `from` (the group's
      * side) it is the receiving core's own stamp. Never sent by clients: the
      * server drops a client-supplied value.
+     *
+     * Do not assume `sentBy.username`: a group may send `{ pseudonym }` (show
+     * it as "a team member") or nothing (`sentBy` absent), depending on its
+     * `memberAttribution` setting.
      */
-    sentBy?: CmcActor;
+    sentBy?: ChatSentBy;
   };
 
   /**

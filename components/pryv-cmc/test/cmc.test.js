@@ -163,6 +163,18 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.USER_CHOICE_NOT_ALLOWED).to.equal('cmc-consent-user-choice-not-allowed');
       expect(cmc.errorIds.SCOPE_UPDATE_TARGET_STREAM_MISMATCH).to.equal('cmc-scope-update-target-stream-mismatch');
     });
+
+    it('[CMCXEE] mirrors the counterparty identity, internal-stream grant and authorship reasons', function () {
+      expect(cmc.errorIds.COUNTERPARTY_UNVERIFIED).to.equal('cmc-counterparty-unverified');
+      expect(cmc.errorIds.COUNTERPARTY_VERIFICATION_UNAVAILABLE).to.equal('cmc-counterparty-verification-unavailable');
+      expect(cmc.errorIds.CAPABILITY_OFFER_NOT_MINTED).to.equal('cmc-capability-offer-not-minted');
+      expect(cmc.errorIds.INCOMING_ACCEPT_GRANT_MISMATCH).to.equal('cmc-incoming-accept-grant-mismatch');
+      expect(cmc.errorIds.INCOMING_ACCEPT_GRANT_UNREADABLE).to.equal('cmc-incoming-accept-grant-unreadable');
+      expect(cmc.errorIds.BACK_CHANNEL_ENDPOINT_MISMATCH).to.equal('cmc-back-channel-endpoint-mismatch');
+      expect(cmc.errorIds.MINT_IDENTITY_UNAVAILABLE).to.equal('cmc-mint-identity-unavailable');
+      expect(cmc.errorIds.PROTECTED_STREAM_GRANT).to.equal('cmc-protected-stream-grant');
+      expect(cmc.errorIds.COUNTERPARTY_NOT_AUTHOR).to.equal('cmc-counterparty-not-author');
+    });
   });
 });
 

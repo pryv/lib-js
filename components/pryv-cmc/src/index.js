@@ -368,9 +368,42 @@ const errorIds = Object.freeze({
   // paired with (a later accept replaced it), refused when retried; never
   // retried (open-pryv.io 2.0.0-rc.90+).
   INCOMING_ACCEPT_SUPERSEDED: 'cmc-incoming-accept-superseded',
+  // Counterparty identity check (open-pryv.io release after 2.0.0-rc.98).
+  // The counterparty's claimed `{ username, host }` is not the one the
+  // endpoint its traffic uses belongs to (accepter side: the offer's
+  // requester vs the capability URL; requester side: the accept's `from` vs
+  // the granted endpoint). `failure.detail = { claimed, endpoint, cause }`.
+  // Permanent.
+  COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified',
+  // The named host's service information could not be read; retried.
+  COUNTERPARTY_VERIFICATION_UNAVAILABLE: 'cmc-counterparty-verification-unavailable',
+  // The event read through the capability URL is not in that capability's own
+  // offer stream: not an offer the requester's core minted. Permanent.
+  CAPABILITY_OFFER_NOT_MINTED: 'cmc-capability-offer-not-minted',
+  // Requester side: the granted access, read with its own token, was not
+  // minted for this account (`failure.detail.cause`). Permanent.
+  INCOMING_ACCEPT_GRANT_MISMATCH: 'cmc-incoming-accept-grant-mismatch',
+  // Requester side: the same check could not be made; retried.
+  INCOMING_ACCEPT_GRANT_UNREADABLE: 'cmc-incoming-accept-grant-unreadable',
+  // Accepter side: a back-channel named another endpoint than the one the
+  // relationship's counterparty was verified on. Permanent.
+  BACK_CHANNEL_ENDPOINT_MISMATCH: 'cmc-back-channel-endpoint-mismatch',
+  // API error on `events.create` of a `consent/request-cmc` with a
+  // capability: the core could not read its own account's identity to stamp
+  // on the offer. Nothing is stored; write it again.
+  MINT_IDENTITY_UNAVAILABLE: 'cmc-mint-identity-unavailable',
   // An app or shared access wrote a protocol record outside the plugin's own
   // paths (answered 403 `forbidden` with this `data.id`).
   PROTECTED_EVENT_WRITE: 'cmc-protected-event-write',
+  // An app or shared access created or updated an access with a permission
+  // under `:_cmc:_internal` (403 `forbidden`, open-pryv.io release after
+  // 2.0.0-rc.98).
+  PROTECTED_STREAM_GRANT: 'cmc-protected-stream-grant',
+  // A counterparty access (the peer's token on this account) updated, trashed
+  // or deleted a chat or system message, or an event on a chats / collectors
+  // stream, that it did not create (403 `forbidden`, open-pryv.io release
+  // after 2.0.0-rc.98).
+  COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author',
   REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed',
   REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed',
   REVOKE_FORBIDDEN: 'cmc-revoke-forbidden',
