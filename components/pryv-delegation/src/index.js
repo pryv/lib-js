@@ -108,6 +108,8 @@ const errorIds = Object.freeze({
    * `'received'` (the delegate must answer some of its invites first) or
    * `'sent'` (the inviting account must cancel some; `data.limit` gives the
    * limit). Invites sent for an account transfer are outside both limits.
+   * Also answered, whatever the limit, to an account already holding 1000 or
+   * more older pending invites until enough of them are deleted.
    */
   TOO_MANY_PENDING_INVITES: 'delegation-too-many-pending-invites',
   /**
@@ -425,7 +427,10 @@ class Delegation {
    *     (429, `data: { limit, retryAfterSeconds }`);
    *   - an email already held by another account answers
    *     `409 item-already-exists` with `data: { email }` (it answered
-   *     `delegation-username-taken` before).
+   *     `delegation-username-taken` before);
+   *   - a failed creation does not count toward the daily limit, except one
+   *     refused for a wrong invitation token or for an email held by
+   *     another account.
    * `invitationToken-invalid`, `forbidden` and `item-already-exists` are not
    * `delegation-*` ids: they reject as plain `pryv` API errors, not as a
    * {@link DelegationError}.
