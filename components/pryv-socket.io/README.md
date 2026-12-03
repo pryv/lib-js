@@ -19,6 +19,12 @@ const pryv = require('pryv');
 require('@pryv/socket.io')(pryv);
 ```
 
+**Node.js applications:** `socket.io-client` reaches `ws` through `engine.io-client`, whose current releases pin a `ws` version affected by [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) (memory exhaustion). Until it moves, add an override to your application's `package.json` (browser builds use the native WebSocket and are not affected):
+
+```json
+"overrides": { "ws": "^8.23.0" }
+```
+
 #### `<script>` tag
 
 `pryv-socket.io.js` must be loaded **after** `pryv.js`:

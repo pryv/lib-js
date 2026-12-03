@@ -12,6 +12,10 @@
 
 - **`pryv`: browser bundlers no longer warn about `fs` and `path`.** The package's `browser` field maps both Node built-ins (used only by the Node-only `createEventWithFile()`) to empty modules, so Vite, webpack and others stop printing "externalized for browser compatibility" or needing a `fallback`. In a browser `createEventWithFile()` still throws its "only available in Node.js" error; use `createEventWithFormData()` there.
 
+### Security
+
+- **Development and test dependencies refreshed (`npm audit` 16 to 5 moderate, all development-only; 0 for what ships).** The repository overrides `ws` to `^8.23.0` (GHSA-37g9-w4hg-h9qr, reached through `socket.io-client` -> `engine.io-client`) and takes the non-breaking `npm audit fix` updates (typescript-eslint, mocha, terser, eslint-plugin-import-x). An override does not reach applications that install `@pryv/socket.io`: the add-on's README now tells Node.js applications to add the same `ws` override until `engine.io-client` allows a fixed `ws`.
+
 ## 3.22.0 - 2026-12-01
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.22.0 (`@pryv/cmc` unchanged at
