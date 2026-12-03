@@ -436,7 +436,8 @@ class Connection {
     const fs = require('fs');
     const path = require('path');
 
-    if (!fs || !path) {
+    // browser bundles map fs and path to empty modules (package.json "browser" field)
+    if (typeof fs?.openAsBlob !== 'function' || typeof path?.basename !== 'function') {
       throw new Error('createEventWithFile is only available in Node.js. Use createEventWithFormData in browser.');
     }
 

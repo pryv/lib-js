@@ -18,6 +18,10 @@
   "author": "Pryv <info@pryv.com> (https://pryv.com)",
   "main": "src/index.js",
   "types": "src/index.d.ts",
+  "browser": {
+    "fs": false,
+    "path": false
+  },
   "dependencies": {
     "oauth4webapi": "^3.8.6"
   },
