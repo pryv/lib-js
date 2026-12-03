@@ -8,6 +8,10 @@
 
 - **`@pryv/delegation`: `errorIds.CHAIN_NOT_ALLOWED` (`delegation-chain-not-allowed`), documented on `getToken`, `acceptAttach` and `createAccount`.** From open-pryv.io 2.0.0-rc.98 a delegate token (a connection obtained with `getToken` / `openControlled`) is refused with `403 delegation-chain-not-allowed` on these three calls: a delegate token does not act as a delegate of the accounts the controlled account manages, so they need a sign-in of the account itself. `requestAttach` (inviting a co-delegate) stays allowed. The error already surfaced as a `DelegationError` with that `id`; the constant, the typings, the JSDoc and the README table name it. No behaviour change in the library.
 
+### Fixed
+
+- **`pryv`: browser bundlers no longer warn about `fs` and `path`.** The package's `browser` field maps both Node built-ins (used only by the Node-only `createEventWithFile()`) to empty modules, so Vite, webpack and others stop printing "externalized for browser compatibility" or needing a `fallback`. In a browser `createEventWithFile()` still throws its "only available in Node.js" error; use `createEventWithFormData()` there.
+
 ## 3.22.0 - 2026-12-01
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.22.0 (`@pryv/cmc` unchanged at
