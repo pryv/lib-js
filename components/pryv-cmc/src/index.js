@@ -404,6 +404,10 @@ const errorIds = Object.freeze({
   // stream, that it did not create (403 `forbidden`, open-pryv.io release
   // after 2.0.0-rc.98).
   COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author',
+  // An accept refused because the account already relates to another
+  // identity whose per-peer stream ids would be the same (accept trigger
+  // `failure.reason`, permanent; open-pryv.io release after 2.0.0-rc.98).
+  COUNTERPARTY_IDENTITY_CONFLICT: 'cmc-counterparty-identity-conflict',
   REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed',
   REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed',
   REVOKE_FORBIDDEN: 'cmc-revoke-forbidden',

@@ -175,6 +175,10 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.PROTECTED_STREAM_GRANT).to.equal('cmc-protected-stream-grant');
       expect(cmc.errorIds.COUNTERPARTY_NOT_AUTHOR).to.equal('cmc-counterparty-not-author');
     });
+
+    it('[CMCXEF] mirrors the counterparty identity conflict reason', function () {
+      expect(cmc.errorIds.COUNTERPARTY_IDENTITY_CONFLICT).to.equal('cmc-counterparty-identity-conflict');
+    });
   });
 });
 

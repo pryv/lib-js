@@ -135,7 +135,8 @@ declare module '@pryv/cmc' {
     | 'cmc-back-channel-endpoint-mismatch'
     | 'cmc-mint-identity-unavailable'
     | 'cmc-protected-stream-grant'
-    | 'cmc-counterparty-not-author';
+    | 'cmc-counterparty-not-author'
+    | 'cmc-counterparty-identity-conflict';
 
   export const errorIds: {
     readonly CAPABILITY_INVALID: 'cmc-capability-invalid';
@@ -222,6 +223,7 @@ declare module '@pryv/cmc' {
     readonly PROTECTED_STREAM_GRANT: 'cmc-protected-stream-grant';
     /** 403: a counterparty access changed a chat or system message it did not create. */
     readonly COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author';
+    readonly COUNTERPARTY_IDENTITY_CONFLICT: 'cmc-counterparty-identity-conflict';
     readonly REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed';
     readonly REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed';
     readonly REVOKE_FORBIDDEN: 'cmc-revoke-forbidden';
