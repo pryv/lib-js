@@ -283,6 +283,42 @@ describe('[DELM] @pryv/delegation method → endpoint mapping', function () {
       try { await d.createAccount({}); } catch (_e) { threw = true; }
       expect(threw).to.equal(true);
     });
+
+    it('[DELMAH] createAccount forwards emailProof + invitationToken and returns the email outcome', async function () {
+      const conn = makeStubConnection({
+        handlers: {
+          'delegations.createAccount': function (params) {
+            return {
+              delegation: { relId: 'r', controlled: { username: params.username }, status: 'active' },
+              emailStatus: 'pending',
+              emailVerificationSent: true
+            };
+          }
+        }
+      });
+      const d = Delegation.fromConnection(conn);
+      const res = await d.createAccount({ username: 'kid', email: 'k@x.io', emailProof: 'proof-1', invitationToken: 'inv-1' });
+      expect(conn.calls[0].params).to.deep.equal({ username: 'kid', email: 'k@x.io', emailProof: 'proof-1', invitationToken: 'inv-1' });
+      expect(res.emailStatus).to.equal('pending');
+      expect(res.emailVerificationSent).to.equal(true);
+      expect(res.delegation.relId).to.equal('r');
+    });
+
+    it('[DELMAI] createAccount omits the email outcome when the core does not answer it', async function () {
+      const conn = makeStubConnection({
+        handlers: {
+          'delegations.createAccount': function () {
+            return { delegation: { relId: 'r', controlled: { username: 'x' }, status: 'active' } };
+          }
+        }
+      });
+      const d = Delegation.fromConnection(conn);
+      const res = await d.createAccount({ username: 'x', email: 'x@x.io' });
+      expect(res).to.not.have.property('emailStatus');
+      expect(res).to.not.have.property('emailVerificationSent');
+      expect(conn.calls[0].params).to.not.have.property('emailProof');
+      expect(conn.calls[0].params).to.not.have.property('invitationToken');
+    });
   });
 
   describe('[DELMO] openControlled round-trip', function () {
