@@ -129,6 +129,7 @@ declare module '@pryv/cmc' {
     | 'cmc-membership-offer-expected'
     | 'cmc-offer-stream-not-offerable'
     | 'cmc-invalidate-link-scope-mismatch'
+    | 'stale-access-id'
     | 'cmc-accept-withdrawn'
     | 'cmc-incoming-accept-superseded'
     | 'cmc-counterparty-unverified'
@@ -181,6 +182,8 @@ declare module '@pryv/cmc' {
     readonly SCOPE_UPDATE_TARGET_NOT_COUNTERPARTY: 'cmc-scope-update-target-not-counterparty';
     readonly SCOPE_UPDATE_NOTHING_TO_APPLY: 'cmc-scope-update-nothing-to-apply';
     readonly SCOPE_UPDATE_LOCAL_APPLY_FAILED: 'cmc-scope-update-local-apply-failed';
+    /** The answer named the grant by the id of an earlier version of it; read it again. */
+    readonly SCOPE_UPDATE_TARGET_STALE: 'stale-access-id';
     readonly SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied';
     readonly SCOPE_UPDATE_OUTCOME_UNKNOWN: 'cmc-scope-update-outcome-unknown';
     readonly SCOPE_REQUEST_DELIVERY_PENDING: 'cmc-scope-request-delivery-pending';

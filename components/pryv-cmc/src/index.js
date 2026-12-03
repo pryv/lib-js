@@ -363,6 +363,8 @@ const errorIds = Object.freeze({
   SCOPE_UPDATE_TARGET_NOT_COUNTERPARTY: 'cmc-scope-update-target-not-counterparty',
   SCOPE_UPDATE_NOTHING_TO_APPLY: 'cmc-scope-update-nothing-to-apply',
   SCOPE_UPDATE_LOCAL_APPLY_FAILED: 'cmc-scope-update-local-apply-failed',
+  // The answer named the grant by the id of an earlier version of it.
+  SCOPE_UPDATE_TARGET_STALE: 'stale-access-id',
   // Client-side: the trigger completed but the server did not report the
   // change as applied (a server that predates applying approved requests).
   SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied',
@@ -726,7 +728,8 @@ function revocationFromEvent (event) {
  * **The most specific identifier the two sides share decides, and nothing
  * falls through past it.** The tiers, narrowest first:
  *
- *   1. `accessId` — compared against `localAccessId` and `revokedAccessIds`;
+ *   1. `accessId`: compared against `localAccessId` and `revokedAccessIds`
+ *      (the access, whatever `:<serial>` an updated access's id carries);
  *   2. `acceptEventId`; 3. `offerEventId`; 4. `inviteEventId`;
  *   5. `scopeStreamId`.
  *
@@ -776,7 +779,7 @@ function revocationMatches (record, relationship) {
   // Tolerate a hand-built record, or a raw event passed in by mistake.
   const revoked = Array.isArray(record.revokedAccessIds) ? record.revokedAccessIds : [];
   if (r.accessId != null && (record.localAccessId != null || revoked.length > 0)) {
-    return record.localAccessId === r.accessId || revoked.indexOf(r.accessId) !== -1;
+    return [record.localAccessId].concat(revoked).some(function (id) { return isSameAccess(id, r.accessId); });
   }
   if (r.acceptEventId != null && record.acceptEventId != null) {
     return record.acceptEventId === r.acceptEventId;
@@ -1076,6 +1079,12 @@ function isSelfRevoke (event, content) {
 // and an access id may carry a `:<serial>` suffix.
 function accessIdBase (ref) {
   return ref.split(' ')[0].split(':')[0];
+}
+
+// Two references to one access: an updated access is listed as `<id>:<serial>`,
+// while the records the server writes name it by its id alone.
+function isSameAccess (a, b) {
+  return typeof a === 'string' && typeof b === 'string' && accessIdBase(a) === accessIdBase(b);
 }
 
 async function writeRevoke (conn, scopeStreamId, content, opts, action) {
@@ -2389,7 +2398,7 @@ async function getSweepStatus (conn, sweepEventId) {
 
 /**
  * Administrator side: list offboarding sweeps, most recent first.
- * `membershipAccessId` filters the events read (at most `limit`).
+ * `membershipAccessId` (as `listMembers` gives it) filters the events read (at most `limit`).
  *
  * @param {Object} conn
  * @param {Object} [params]
@@ -2409,7 +2418,7 @@ async function listSweeps (conn, params) {
   }, 'events');
   let items = events.map(sweepRecordFromEvent);
   if (params.membershipAccessId) {
-    items = items.filter(function (s) { return s.membershipAccessId === params.membershipAccessId; });
+    items = items.filter(function (s) { return isSameAccess(s.membershipAccessId, params.membershipAccessId); });
   }
   return { items, truncated: events.length >= limit };
 }

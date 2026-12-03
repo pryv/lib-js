@@ -111,6 +111,8 @@ Lifecycle / handler / chat-routing examples: `cmc.errorIds.CAPABILITY_INVALID` (
 
 **Closed platforms** (server-side, the open-pryv.io release after 2.0.0-rc.99): a platform may limit its exchanges to listed platforms. `PEER_HOST_NOT_ALLOWED` (`'cmc-peer-host-not-allowed'`, `failure.detail = { host, stage }`; permanent) is then the failure of an accept, refuse, chat or system trigger toward another one, and the error id of what a counterparty of another one writes (403). Revoking always works.
 
+**Versioned ids**: the API lists an updated access as `<id>:<serial>`. Revoking takes any serial; a scope update takes the current one or the id alone, and fails with `SCOPE_UPDATE_TARGET_STALE` (`'stale-access-id'`, `failure.detail = { accessId, currentSerial }`; permanent) on an earlier one. From the open-pryv.io release after 2.0.0-rc.99 a scope update raises the serial, as `accesses.update` does: read the access again before the next one. `revocationMatches` and `listSweeps` compare the access, not its version.
+
 The full list lives in [`src/index.js`](src/index.js) (and the typed mirror in [`src/index.d.ts`](src/index.d.ts)).
 
 `cmc.CmcError` is a typed `Error` subclass carrying `.id` (one of `errorIds.*`) and `.cause` (the server's raw `failure` object, or the API error it wraps). It's thrown by `acceptInvite` on `status: 'failed'` (and before writing anything when the offer read shows the link already consumed or invalidated) and by the membership helpers below.

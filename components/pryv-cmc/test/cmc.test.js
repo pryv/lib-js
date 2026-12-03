@@ -233,6 +233,7 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.REVOKE_FORBIDDEN).to.equal('cmc-revoke-forbidden');
       expect(cmc.errorIds.USER_CHOICE_NOT_ALLOWED).to.equal('cmc-consent-user-choice-not-allowed');
       expect(cmc.errorIds.SCOPE_UPDATE_TARGET_STREAM_MISMATCH).to.equal('cmc-scope-update-target-stream-mismatch');
+      expect(cmc.errorIds.SCOPE_UPDATE_TARGET_STALE).to.equal('stale-access-id');
     });
 
     it('[CMCXEE] mirrors the counterparty identity, internal-stream grant and authorship reasons', function () {
@@ -2584,6 +2585,18 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       expect(cmc.revocationMatches(swept, { accessId: 'bc-older' })).to.equal(true);
     });
 
+    it('[CMCXRS] an accessId with a serial, as accesses.get lists an updated access, names the same access', function () {
+      const r = cmc.revocationFromEvent(REQUESTER_ARRIVAL);
+      expect(cmc.revocationMatches(r, { accessId: 'bc-local:3' })).to.equal(true);
+      const swept = cmc.revocationFromEvent({ content: { ...REQUESTER_ARRIVAL.content, revokedAccessIds: ['bc-local', 'bc-older:1'] } });
+      expect(cmc.revocationMatches(swept, { accessId: 'bc-older' })).to.equal(true);
+      for (const accessId of ['bc-local-2', 'bc', 'bc-local2:3', 'other:3', '']) {
+        expect(cmc.revocationMatches(r, { accessId }), accessId).to.equal(false);
+      }
+      // narrower than the scope both share: a disagreeing id is still no match
+      expect(cmc.revocationMatches(r, { accessId: 'other:1', scopeStreamId: ':_cmc:apps:my-app:study-a' })).to.equal(false);
+    });
+
     it('[CMCXRF] refuses a relationship with nothing in common', function () {
       // The case that matters: two relationships with one peer. A loose match
       // would have an app tear down the wrong one.
@@ -3466,6 +3479,10 @@ describe('[CMCM] @pryv/cmc group membership', function () {
       });
       expect(r.items.map(s => s.sweepEventId)).to.deep.equal(['sweep-1']);
       expect(r.truncated).to.equal(false);
+      // as listMembers gives the id of an updated membership
+      const updated = await cmc.listSweeps(conn, { membershipAccessId: 'membership-1:4' });
+      expect(updated.items.map(s => s.sweepEventId)).to.deep.equal(['sweep-1']);
+      expect((await cmc.listSweeps(conn, { membershipAccessId: 'membership-12:4' })).items).to.deep.equal([]);
       // a sparse record still maps
       const all = await cmc.listSweeps(conn);
       expect(all.items[1]).to.include({ sweepEventId: 'sweep-2', status: 'pending', member: null });
