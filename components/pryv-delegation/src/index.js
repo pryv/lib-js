@@ -379,7 +379,24 @@ class Delegation {
    * @param {string} [params.password] optional password (random if omitted).
    * @param {string} [params.core]     optional target core (id or URL).
    * @param {string} [params.language] optional preferred language.
-   * @returns {Promise<{delegation: DelegationRecord, apiEndpoint?: string}>}
+   * @param {string} [params.invitationToken] the invitation token, where the
+   *   creating core's registration requires one (else refused with
+   *   `invitationToken-invalid`, 400).
+   * @param {string} [params.emailProof] the proof answered by
+   *   `POST {register}email-challenge/verify` for `email` (the code challenge
+   *   run with the address's owner). Read only where the platform requires a
+   *   proved address at registration
+   *   (`account.emailVerification.requireAtRegistration`); a proof that is not
+   *   valid is refused with `forbidden` (403) and
+   *   `data.emailVerificationRequired: true`, nothing created.
+   * @returns {Promise<{delegation: DelegationRecord, apiEndpoint?: string, emailStatus?: ('proved'|'asserted'|'pending'), emailVerificationSent?: boolean}>}
+   *   `emailStatus` says what became of `email`: `'proved'` (the account's
+   *   email, proved by `emailProof`), `'asserted'` (the account's email, the
+   *   platform asks no proof), `'pending'` (not the account's email yet: it
+   *   becomes it once its holder opens the verification link mailed to it).
+   *   `emailVerificationSent` comes with `'pending'`: whether that mail went
+   *   out. Both are absent when no `email` was given, or from a core of an
+   *   earlier release.
    */
   async createAccount (params) {
     if (params == null || typeof params.username !== 'string' || params.username.length === 0) {
@@ -390,8 +407,15 @@ class Delegation {
     if (params.password !== undefined) body.password = params.password;
     if (params.core !== undefined) body.core = params.core;
     if (params.language !== undefined) body.language = params.language;
+    if (params.invitationToken !== undefined) body.invitationToken = params.invitationToken;
+    if (params.emailProof !== undefined) body.emailProof = params.emailProof;
     const res = await this._apiOne('delegations.createAccount', body);
-    return { delegation: res.delegation, apiEndpoint: res.apiEndpoint };
+    return {
+      delegation: res.delegation,
+      apiEndpoint: res.apiEndpoint,
+      ...(res.emailStatus !== undefined ? { emailStatus: res.emailStatus } : {}),
+      ...(res.emailVerificationSent !== undefined ? { emailVerificationSent: res.emailVerificationSent } : {})
+    };
   }
 }
 

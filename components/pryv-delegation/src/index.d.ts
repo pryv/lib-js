@@ -122,11 +122,29 @@ declare module '@pryv/delegation' {
     password?: string;
     core?: string;
     language?: string;
+    /** The invitation token, where the creating core's registration requires one (else `invitationToken-invalid`, 400). */
+    invitationToken?: string;
+    /**
+     * The proof answered by `POST {register}email-challenge/verify` for `email`. Read only where the platform
+     * requires a proved address at registration; not valid: `forbidden` (403) with `data.emailVerificationRequired: true`.
+     */
+    emailProof?: string;
   };
+
+  /**
+   * What became of the `email` given to `createAccount`: `'proved'` (the account's email, proved by `emailProof`),
+   * `'asserted'` (the account's email, the platform asks no proof), `'pending'` (not the account's email until its
+   * holder opens the verification link mailed to it).
+   */
+  export type CreatedAccountEmailStatus = 'proved' | 'asserted' | 'pending';
 
   export type CreateAccountResult = {
     delegation: DelegationRecord;
     apiEndpoint?: string;
+    /** Absent when no `email` was given, or from a core of an earlier release. */
+    emailStatus?: CreatedAccountEmailStatus;
+    /** With `emailStatus: 'pending'`: whether the verification mail went out. */
+    emailVerificationSent?: boolean;
   };
 
   export type DelegationOptions = {

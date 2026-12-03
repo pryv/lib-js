@@ -93,12 +93,21 @@ const created = await delegation.createAccount({
   username: 'kid-account',
   email: 'guardian+kid@example.com', // optional
   password: 'a-strong-password',     // optional (random if omitted)
-  core: 'core-2'                     // optional target core (default: your own)
+  core: 'core-2',                    // optional target core (default: your own)
+  invitationToken: 'abc123',         // optional, where the platform's registration requires one
+  emailProof: proof                  // optional, see below
 });
-// created = { delegation: { relId, controlled: { username, hostSlug }, status: 'active', activatedAt }, apiEndpoint? }
+// created = { delegation: { relId, controlled: { username, hostSlug }, status: 'active', activatedAt }, apiEndpoint?,
+//             emailStatus?, emailVerificationSent? }
 ```
 
 `createAccount` with **no** `email`/`password` yields an account reachable only through delegates until a delegate sets a password.
+
+**The email of a created account.** `emailStatus` says what became of `email` (absent when none was given, or from a core of an earlier release):
+
+- `'asserted'`: the account's email, unproved, on a platform whose registration asks no proved address (as before).
+- `'proved'`: the account's email, proved by `emailProof`. On a platform that requires a proved address at registration (`account.emailVerification.requireAtRegistration`), `emailProof` is the proof `POST {register}email-challenge/verify` answers once the address's owner gave the code mailed to it, as a registration sends it. A proof that is not valid is refused with `forbidden` (403) and `data.emailVerificationRequired: true`, and nothing is created.
+- `'pending'`: on such a platform without `emailProof`. The account is created with no email; a verification link is mailed to the address (`emailVerificationSent` says whether it went out), and the address becomes the account's email once its holder opens it. Until then no password reset can reach the account.
 
 
 ## Detach requires a genuine login on B
