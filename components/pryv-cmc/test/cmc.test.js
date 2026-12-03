@@ -6,6 +6,37 @@
 
 const cmc = require('../src');
 
+// Shared with the server's slug test (open-pryv.io components/cmc/test/slug.test.js):
+// the slug is never sent, so both sides must compute the same bytes. Keep the two
+// tables identical in both files.
+// What the helper gave before names holding `--` were supported: never changes
+// (every slug and stream id of an existing relationship).
+const FROZEN_VECTORS = [
+  { username: 'bob', host: 'pryv.me', slug: 'bob--pryv-me' },
+  { username: 'provider-a', host: 'provider.example.org', slug: 'provider-a--provider-example-org' },
+  { username: 'Alice', host: 'Example.COM', slug: 'alice--example-com' },
+  { username: 'bob', host: 'my-host.example.org', slug: 'bob--my-host-example-org' },
+  { username: 'bob', host: 'pryv.me:8443', slug: 'bob--pryv-me' },
+  { username: 'bob', host: 'localhost:3000', slug: 'bob--localhost' },
+  { username: 'bob', host: 'd.', slug: 'bob--d-' },
+  { username: 'a-b-c-d', host: 'e-f.g-h', slug: 'a-b-c-d--e-f-g-h' },
+  { username: 'u1234', host: '127.0.0.1', slug: 'u1234--127-0-0-1' },
+  { username: '00000', host: '0.example', slug: '00000--0-example' },
+  // Names no verified identity has (a hyphen next to the separator).
+  { username: 'bob', host: '-x', slug: 'bob---x' },
+  { username: 'bob-', host: 'x', slug: 'bob---x' },
+  { username: 'bob-', host: '-x', slug: 'bob----x' },
+];
+const ESCAPE_VECTORS = [
+  { username: 'ab--cd', host: 'pryv.me', slug: 'ab---cd--pryv-me', hostSlug: 'pryv-me' },
+  { username: 'AB--CD', host: 'PRYV.me:443', slug: 'ab---cd--pryv-me', hostSlug: 'pryv-me', lower: 'ab--cd' },
+  { username: 'a---b1', host: 'h.io', slug: 'a----b1--h-io', hostSlug: 'h-io' },
+  { username: 'a--b--c', host: 'h.io', slug: 'a---b---c--h-io', hostSlug: 'h-io' },
+  { username: 'bob', host: 'xn--bcher-kva.example', slug: 'bob--xn---bcher-kva-example', hostSlug: 'xn--bcher-kva-example' },
+  { username: 'ab--cd', host: 'xn--p1ai.example', slug: 'ab---cd--xn---p1ai-example', hostSlug: 'xn--p1ai-example' },
+  { username: 'ab--cd', host: 'd.', slug: 'ab---cd--d-', hostSlug: 'd-' },
+];
+
 describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
   describe('[CMCXC] constants', function () {
     it('[CMCXCA] exposes namespace + event-type constants', function () {
@@ -39,18 +70,58 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
     it('[CMCXSC] counterpartySlug rejects invalid pieces', function () {
       expect(() => cmc.counterpartySlug({ username: 'has space', host: 'a.b' })).to.throw();
       expect(() => cmc.counterpartySlug({ username: '', host: 'a.b' })).to.throw();
-      expect(() => cmc.counterpartySlug({ username: 'a--b', host: 'a.b' })).to.throw();
+      expect(() => cmc.counterpartySlug({ username: 'a--b-', host: 'a.b' })).to.throw();
+      expect(() => cmc.counterpartySlug({ username: 'a--b', host: '-a.b' })).to.throw();
     });
 
     it('[CMCXSD] parseCounterpartySlug round-trips the slug', function () {
       const s = cmc.counterpartySlug({ username: 'alice', host: 'pryv.me' });
       const parsed = cmc.parseCounterpartySlug(s);
       expect(parsed).to.deep.equal({ username: 'alice', hostSlug: 'pryv-me' });
+      const escaped = cmc.counterpartySlug({ username: 'ab--cd', host: 'xn--p1ai.example' });
+      expect(cmc.parseCounterpartySlug(escaped)).to.deep.equal({ username: 'ab--cd', hostSlug: 'xn--p1ai-example' });
+      expect(cmc.parseChatStreamId(cmc.chatStreamUnder(cmc.appScope('my-app'), escaped)).counterparty)
+        .to.deep.equal({ username: 'ab--cd', hostSlug: 'xn--p1ai-example' });
+    });
+
+    it('[CMCXSF] counterpartySlug: the vectors shared with the server (frozen, and names that hold `--`)', function () {
+      for (const v of FROZEN_VECTORS) {
+        expect(cmc.counterpartySlug({ username: v.username, host: v.host })).to.equal(v.slug);
+      }
+      for (const v of ESCAPE_VECTORS) {
+        expect(cmc.counterpartySlug({ username: v.username, host: v.host })).to.equal(v.slug);
+        expect(cmc.parseCounterpartySlug(v.slug)).to.deep.equal({ username: v.lower ?? v.username, hostSlug: v.hostSlug });
+      }
+    });
+
+    it('[CMCXSG] exhaustive on a small alphabet: one slug per pair of names, and it reads back', function () {
+      const words = [];
+      let layer = [''];
+      for (let n = 1; n <= 5; n++) {
+        layer = layer.flatMap((w) => [w + 'a', w + '-']);
+        words.push(...layer);
+      }
+      const slugs = new Set();
+      let pairs = 0;
+      for (const username of words.filter((w) => !w.endsWith('-'))) {
+        for (const host of words.filter((w) => !w.startsWith('-'))) {
+          const s = cmc.counterpartySlug({ username, host });
+          expect(cmc.parseCounterpartySlug(s)).to.deep.equal({ username, hostSlug: host });
+          slugs.add(s);
+          pairs++;
+        }
+      }
+      expect(slugs.size).to.equal(pairs);
     });
 
     it('[CMCXSE] parseCounterpartySlug rejects malformed input', function () {
       expect(() => cmc.parseCounterpartySlug('no-separator')).to.throw();
       expect(() => cmc.parseCounterpartySlug('a--b--c')).to.throw();
+      expect(() => cmc.parseCounterpartySlug('a--')).to.throw();
+      expect(() => cmc.parseCounterpartySlug('--a')).to.throw();
+      expect(() => cmc.parseCounterpartySlug('a----b')).to.throw();
+      expect(() => cmc.parseCounterpartySlug('Alice--pryv.me')).to.throw();
+      expect(cmc.parseCounterpartySlug('bob---x')).to.deep.equal({ username: 'bob', hostSlug: '-x' });
       expect(() => cmc.parseCounterpartySlug('')).to.throw();
     });
   });
@@ -167,6 +238,7 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
     it('[CMCXEE] mirrors the counterparty identity, internal-stream grant and authorship reasons', function () {
       expect(cmc.errorIds.COUNTERPARTY_UNVERIFIED).to.equal('cmc-counterparty-unverified');
       expect(cmc.errorIds.COUNTERPARTY_VERIFICATION_UNAVAILABLE).to.equal('cmc-counterparty-verification-unavailable');
+      expect(cmc.errorIds.PEER_HOST_NOT_ALLOWED).to.equal('cmc-peer-host-not-allowed');
       expect(cmc.errorIds.CAPABILITY_OFFER_NOT_MINTED).to.equal('cmc-capability-offer-not-minted');
       expect(cmc.errorIds.INCOMING_ACCEPT_GRANT_MISMATCH).to.equal('cmc-incoming-accept-grant-mismatch');
       expect(cmc.errorIds.INCOMING_ACCEPT_GRANT_UNREADABLE).to.equal('cmc-incoming-accept-grant-unreadable');

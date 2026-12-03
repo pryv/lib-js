@@ -82,11 +82,6 @@ function assertSlugPiece (label, value) {
       'cmc-slug: ' + label + ' "' + value + '" must match ' + SLUG_PIECE_RE.toString()
     );
   }
-  if (value.includes(SEPARATOR)) {
-    throw new Error(
-      'cmc-slug: ' + label + ' "' + value + '" must not contain the double-hyphen separator'
-    );
-  }
 }
 
 /**
@@ -102,8 +97,25 @@ function slugifyHost (host) {
   return hostNoPort.toLowerCase().replace(/\./g, '-');
 }
 
+/** One more hyphen in every run of two or more. */
+function escapePiece (piece) {
+  return piece.replace(/-{2,}/g, (run) => run + '-');
+}
+
+/** The reverse of escapePiece, on a piece that holds no run of exactly two. */
+function unescapePiece (piece) {
+  return piece.replace(/-{3,}/g, (run) => run.slice(1));
+}
+
 /**
  * Build a counterparty slug `<username>--<host-slug>`.
+ *
+ * A user name and a host may hold `--` themselves (`ab--cd`, a punycode host
+ * `xn--...`): there a run of two or more hyphens is written with one more, so
+ * the separator is the only run of exactly two (`ab--cd` on `pryv.me`:
+ * `ab---cd--pryv-me`). Never split a slug on `--`: use parseCounterpartySlug.
+ * Mirrors the server-side helper (open-pryv.io components/cmc/src/slug.ts):
+ * the slug is never sent, each side computes it.
  *
  * @param {Object} params
  * @param {string} params.username
@@ -115,12 +127,22 @@ function counterpartySlug (params) {
   assertSlugPiece('username', username);
   const hostSlug = slugifyHost(params.host);
   assertSlugPiece('host-slug', hostSlug);
-  return username + SEPARATOR + hostSlug;
+  // A name must not touch the separator with a hyphen of its own once a name
+  // holds `--` (no account and no host does).
+  if (username.includes(SEPARATOR) || hostSlug.includes(SEPARATOR)) {
+    if (username.endsWith('-')) {
+      throw new Error('cmc-slug: username "' + username + '" must not end with a hyphen when a name holds a double hyphen');
+    }
+    if (hostSlug.startsWith('-')) {
+      throw new Error('cmc-slug: host-slug "' + hostSlug + '" must not start with a hyphen when a name holds a double hyphen');
+    }
+  }
+  return escapePiece(username) + SEPARATOR + escapePiece(hostSlug);
 }
 
 /**
- * Parse a counterparty slug back to its pieces. Note: the host-slug is
- * lossy — `pryv-me` could come from `pryv.me` or `pryv-me`. Store the
+ * Parse a counterparty slug back to its pieces, unescaped. Note: the host-slug
+ * is lossy: `pryv-me` could come from `pryv.me` or `pryv-me`. Store the
  * canonical host alongside the slug if you need it.
  *
  * @param {string} slug
@@ -128,11 +150,22 @@ function counterpartySlug (params) {
  */
 function parseCounterpartySlug (slug) {
   assertNonEmpty('slug', slug);
+  const separators = [...slug.matchAll(/-+/g)].filter((run) => run[0] === SEPARATOR);
+  if (separators.length === 1) {
+    const at = /** @type {number} */ (separators[0].index);
+    const left = slug.slice(0, at);
+    const right = slug.slice(at + SEPARATOR.length);
+    assertSlugPiece('slug piece', left);
+    assertSlugPiece('slug piece', right);
+    return { username: unescapePiece(left), hostSlug: unescapePiece(right) };
+  }
+  // No run of exactly two: a name that touches the separator with a hyphen of
+  // its own (`bob` and `-x`: `bob---x`), read as it always was.
   const pieces = slug.split(SEPARATOR);
   if (pieces.length !== 2) {
     throw new Error(
-      'cmc-slug: counterparty slug "' + slug + '" must have exactly 2 ' +
-      'double-hyphen-separated pieces, got ' + pieces.length
+      'cmc-slug: counterparty slug "' + slug + '" must hold exactly one ' +
+      'double-hyphen separator'
     );
   }
   for (const piece of pieces) {
@@ -377,6 +410,12 @@ const errorIds = Object.freeze({
   COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified',
   // The named host's service information could not be read; retried.
   COUNTERPARTY_VERIFICATION_UNAVAILABLE: 'cmc-counterparty-verification-unavailable',
+  // This platform limits its exchanges to listed platforms
+  // (`cmc.allowedPeerHosts`) and the counterparty's is not one of them
+  // (`failure.detail = { host, stage }`): on an accept, refuse, chat or system
+  // trigger, and as the error id of a counterparty's refused write. A
+  // revocation is never refused this way. Permanent.
+  PEER_HOST_NOT_ALLOWED: 'cmc-peer-host-not-allowed',
   // The event read through the capability URL is not in that capability's own
   // offer stream: not an offer the requester's core minted. Permanent.
   CAPABILITY_OFFER_NOT_MINTED: 'cmc-capability-offer-not-minted',

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc` `errorIds.PEER_HOST_NOT_ALLOWED`** (`'cmc-peer-host-not-allowed'`, open-pryv.io 2.0.0-rc.100): a platform may limit its exchanges to listed platforms; an accept, refuse, chat or system trigger toward another one fails with this id. Also in `CmcErrorId`. Additive.
+- **`@pryv/delegation` `createAccount`: `emailProof` and `invitationToken` parameters, `emailStatus` and `emailVerificationSent` in the result.** On a platform that requires a proved address at registration, open-pryv.io 2.0.0-rc.100 no longer stores an unproved `email` as the created account's email: with `emailProof` (the proof of `POST {register}email-challenge/verify` for that address) the address is the account's email, proved, and a proof that is not valid is refused with `forbidden` (403, `data.emailVerificationRequired: true`); without it the address is recorded pending and a verification link is mailed to it. The result now carries `emailStatus` (`'proved'`, `'asserted'`, `'pending'`) and, with `'pending'`, `emailVerificationSent`; both are absent when no `email` was given or from an earlier core. `invitationToken` (needed where the platform's registration requires an invitation token) was accepted by the core but not forwarded by the library: it now is. Typings `CreateAccountParams`, `CreateAccountResult`, `CreatedAccountEmailStatus`; README and JSDoc.
+
+
 ## 3.23.0 - 2026-12-04
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.23.0 and `@pryv/cmc` 3.27.0, for
@@ -28,6 +34,7 @@ for `fs` and `path`; `@pryv/socket.io` README: the `ws` override for Node.js app
 
 ### Fixed
 
+- **`@pryv/cmc`: names that hold `--`.** `counterpartySlug` refused a user name or a host holding a double hyphen (`ab--cd`, a punycode host `xn--...`), so a relationship with such an account had `peerSlug: null` and no chat stream. A run of two or more hyphens of a name is now written with one more (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`) and `parseCounterpartySlug` returns the names unescaped, as open-pryv.io does from the release after 2.0.0-rc.99. Every other slug is unchanged. Never split a slug on `--` yourself.
 - **`pryv`: browser bundlers no longer warn about `fs` and `path`.** The package's `browser` field maps both Node built-ins (used only by the Node-only `createEventWithFile()`) to empty modules, so Vite, webpack and others stop printing "externalized for browser compatibility" or needing a `fallback`. In a browser `createEventWithFile()` still throws its "only available in Node.js" error; use `createEventWithFormData()` there.
 
 ### Security

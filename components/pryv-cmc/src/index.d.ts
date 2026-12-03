@@ -57,6 +57,10 @@ declare module '@pryv/cmc' {
   };
 
   export function slugifyHost(host: string): string;
+  /**
+   * `<username>--<host-slug>`; in a name, a run of two or more hyphens is written with one more
+   * (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Never split a slug on `--`: use `parseCounterpartySlug`.
+   */
   export function counterpartySlug(params: CmcCounterpartySlugInput): string;
   export function parseCounterpartySlug(slug: string): CmcParsedCounterpartySlug;
 
@@ -208,6 +212,8 @@ declare module '@pryv/cmc' {
     readonly COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified';
     /** The named host's service information could not be read; retried. */
     readonly COUNTERPARTY_VERIFICATION_UNAVAILABLE: 'cmc-counterparty-verification-unavailable';
+    /** This platform limits its exchanges to listed platforms and the counterparty's is not one of them; `failure.detail = { host, stage }`. Permanent. */
+    readonly PEER_HOST_NOT_ALLOWED: 'cmc-peer-host-not-allowed';
     /** The event read through the capability URL is not in that capability's own offer stream. Permanent. */
     readonly CAPABILITY_OFFER_NOT_MINTED: 'cmc-capability-offer-not-minted';
     /** Requester side: the granted access was not minted for this account (`failure.detail.cause`). Permanent. */
