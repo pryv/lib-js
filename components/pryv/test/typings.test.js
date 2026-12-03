@@ -59,4 +59,8 @@ describe('[TYPX] typings', function () {
   it('[TYP7] requesterDisplay: request field, startAccessRequest echo, NEED_SIGNIN state, auth response', function () {
     expect(compile('requesterDisplay.ts')).to.deep.equal([]);
   });
+
+  it('[TYP8] group settings: account.getGroupSettings / setGroupSettings answer and memberAttribution', function () {
+    expect(compile('groupSettings.ts')).to.deep.equal([]);
+  });
 });

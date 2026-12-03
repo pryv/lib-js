@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`@pryv/cmc` typings: `ChatMessageContent.sentBy` is now `ChatSentBy`**, a union of `ChatSentByAccount` (`{ username, host }`, plus `disclosure?: 'pseudonym' | 'none'` and `pseudonym?` on a group's own copy) and `ChatSentByPseudonym` (`{ pseudonym }`). From the open-pryv.io release after 2.0.0-rc.98 a group chooses what its members' replies disclose to the patient, so `sentBy` may be a pseudonym or absent. TypeScript code that read `sentBy.username` without a check now narrows first (`sentBy.username != null`). Types only, no runtime change; the README says never to assume `sentBy.username`.
+
 ### Added
+
+- **`@pryv/cmc` `errorIds` for the counterparty identity check, internal-stream grants and authorship** (open-pryv.io release after 2.0.0-rc.98): `COUNTERPARTY_UNVERIFIED` (`'cmc-counterparty-unverified'`), `COUNTERPARTY_VERIFICATION_UNAVAILABLE` (`'cmc-counterparty-verification-unavailable'`), `CAPABILITY_OFFER_NOT_MINTED` (`'cmc-capability-offer-not-minted'`), `INCOMING_ACCEPT_GRANT_MISMATCH` (`'cmc-incoming-accept-grant-mismatch'`), `INCOMING_ACCEPT_GRANT_UNREADABLE` (`'cmc-incoming-accept-grant-unreadable'`), `BACK_CHANNEL_ENDPOINT_MISMATCH` (`'cmc-back-channel-endpoint-mismatch'`), `MINT_IDENTITY_UNAVAILABLE` (`'cmc-mint-identity-unavailable'`), `PROTECTED_STREAM_GRANT` (`'cmc-protected-stream-grant'`) and `COUNTERPARTY_NOT_AUTHOR` (`'cmc-counterparty-not-author'`). Also in the `CmcErrorId` typing; the README says where each appears. Additive.
+- **`@pryv/cmc` `errorIds.COUNTERPARTY_IDENTITY_CONFLICT`** (`'cmc-counterparty-identity-conflict'`, open-pryv.io release after 2.0.0-rc.98): an accept refused because the account already relates to another identity whose per-peer stream ids would be the same. Also in `CmcErrorId`. Additive.
+- **`pryv` typings: `account.getGroupSettings` / `account.setGroupSettings`** (`GroupSettings`, `MemberAttribution`: `'member' | 'pseudonym' | 'none'`), the setting of a group account that decides what a member's chat reply discloses to the patient. Personal token of the owner or of a delegate administrator; open-pryv.io release after 2.0.0-rc.98. Types only.
 
 - **`@pryv/delegation`: `errorIds.CHAIN_NOT_ALLOWED` (`delegation-chain-not-allowed`), documented on `getToken`, `acceptAttach` and `createAccount`.** From open-pryv.io 2.0.0-rc.98 a delegate token (a connection obtained with `getToken` / `openControlled`) is refused with `403 delegation-chain-not-allowed` on these three calls: a delegate token does not act as a delegate of the accounts the controlled account manages, so they need a sign-in of the account itself. `requestAttach` (inviting a co-delegate) stays allowed. The error already surfaced as a `DelegationError` with that `id`; the constant, the typings, the JSDoc and the README table name it. No behaviour change in the library.
 

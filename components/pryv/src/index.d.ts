@@ -267,6 +267,24 @@ declare module 'pryv' {
     mailAvailable: boolean;
   };
 
+  /**
+   * What a group member's chat reply discloses to the patient (`content.sentBy`
+   * of the copy the patient receives): `member` (the default) the member's
+   * `{ username, host }`, `pseudonym` a stable pseudonym of the member within
+   * the group (`{ pseudonym }`), `none` nothing.
+   */
+  export type MemberAttribution = 'member' | 'pseudonym' | 'none';
+
+  /**
+   * The answer of `account.getGroupSettings` and `account.setGroupSettings`
+   * (open-pryv.io release after 2.0.0-rc.98; personal token of the owner or of
+   * a delegate administrator).
+   * @see https://pryv.github.io/reference/#methods-account-account-getGroupSettings
+   */
+  export type GroupSettings = {
+    memberAttribution: MemberAttribution;
+  };
+
   export type HFSeries = {
     format: 'flatJSON';
     fields: string[];
@@ -886,6 +904,21 @@ declare module 'pryv' {
       params: AutoDeletionSetParams;
       res: {
         autoDeletion: AutoDeletion;
+      };
+    };
+    'account.getGroupSettings': {
+      /** No parameters: pass `{}`. */
+      params: Record<string, never>;
+      res: {
+        groupSettings: GroupSettings;
+      };
+    };
+    'account.setGroupSettings': {
+      params: {
+        memberAttribution: MemberAttribution;
+      };
+      res: {
+        groupSettings: GroupSettings;
       };
     };
     'account.transferClaim': {
