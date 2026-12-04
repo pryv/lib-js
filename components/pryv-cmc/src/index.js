@@ -1842,7 +1842,7 @@ async function acceptScopeUpdate (conn, scopeRequestEventId, opts) {
     // Kept for callers of earlier versions; same value as dataGrantAccessId.
     newDataGrantAccessId: fc.accessId || null,
     // The grant's current id (`<id>:<serial>`), for accesses.update; from the
-    // open-pryv.io release after 2.0.0-rc.99, else null.
+    // open-pryv.io 2.0.0-rc.100, else null.
     dataGrantAccessRef: fc.accessRef || null,
     newPermissions: fc.newPermissions || [],
     status: fc.status,

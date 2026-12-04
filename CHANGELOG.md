@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## @pryv/cmc 3.28.0, @pryv/delegation 3.24.0 - 2026-12-04
+
+`@pryv/cmc` 3.28.0 and `@pryv/delegation` 3.24.0, for open-pryv.io 2.0.0-rc.100: `@pryv/cmc` names that hold a double
+hyphen, versioned access ids in `revocationMatches` and `listSweeps`, the closed-platform and scope-update error ids and
+`acceptScopeUpdate` `dataGrantAccessRef`; `@pryv/delegation` documents `keepAccessIds` as current ids. `pryv`,
+`@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` are unchanged at 3.23.0.
+
 ### Added
 
 - **`@pryv/cmc` `errorIds.PEER_HOST_NOT_ALLOWED`** (`'cmc-peer-host-not-allowed'`, open-pryv.io 2.0.0-rc.100): a platform may limit its exchanges to listed platforms; an accept, refuse, chat or system trigger toward another one fails with this id. Also in `CmcErrorId`. Additive.
@@ -14,7 +21,7 @@
 ### Fixed
 
 - **`@pryv/cmc`: `revocationMatches` and `listSweeps` with the id of an updated access.** The API lists an updated access as `<id>:<serial>` while revocation and sweep records name it by its id alone: `revocationMatches` never matched, and `listSweeps({ membershipAccessId })` (with the id `listMembers` gives) returned nothing. Both compare the access, whatever the serial.
-- **`@pryv/cmc`: names that hold `--`.** `counterpartySlug` refused a user name or a host holding a double hyphen (`ab--cd`, a punycode host `xn--...`), so a relationship with such an account had `peerSlug: null` and no chat stream. A run of two or more hyphens of a name is now written with one more (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`) and `parseCounterpartySlug` returns the names unescaped, as open-pryv.io does from the release after 2.0.0-rc.99. Every other slug is unchanged. Never split a slug on `--` yourself.
+- **`@pryv/cmc`: names that hold `--`.** `counterpartySlug` refused a user name or a host holding a double hyphen (`ab--cd`, a punycode host `xn--...`), so a relationship with such an account had `peerSlug: null` and no chat stream. A run of two or more hyphens of a name is now written with one more (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`) and `parseCounterpartySlug` returns the names unescaped, as open-pryv.io does from 2.0.0-rc.100. Every other slug is unchanged. Never split a slug on `--` yourself.
 
 ## 3.23.0 - 2026-12-04
 
