@@ -368,7 +368,7 @@ const errorIds = Object.freeze({
   // paired with (a later accept replaced it), refused when retried; never
   // retried (open-pryv.io 2.0.0-rc.90+).
   INCOMING_ACCEPT_SUPERSEDED: 'cmc-incoming-accept-superseded',
-  // Counterparty identity check (open-pryv.io release after 2.0.0-rc.98).
+  // Counterparty identity check (open-pryv.io 2.0.0-rc.99).
   // The counterparty's claimed `{ username, host }` is not the one the
   // endpoint its traffic uses belongs to (accepter side: the offer's
   // requester vs the capability URL; requester side: the accept's `from` vs
@@ -406,7 +406,7 @@ const errorIds = Object.freeze({
   COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author',
   // An accept refused because the account already relates to another
   // identity whose per-peer stream ids would be the same (accept trigger
-  // `failure.reason`, permanent; open-pryv.io release after 2.0.0-rc.98).
+  // `failure.reason`, permanent; open-pryv.io 2.0.0-rc.99).
   COUNTERPARTY_IDENTITY_CONFLICT: 'cmc-counterparty-identity-conflict',
   REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed',
   REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed',

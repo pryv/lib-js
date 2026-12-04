@@ -277,7 +277,7 @@ declare module 'pryv' {
 
   /**
    * The answer of `account.getGroupSettings` and `account.setGroupSettings`
-   * (open-pryv.io release after 2.0.0-rc.98; personal token of the owner or of
+   * (open-pryv.io 2.0.0-rc.99; personal token of the owner or of
    * a delegate administrator).
    * @see https://pryv.github.io/reference/#methods-account-account-getGroupSettings
    */

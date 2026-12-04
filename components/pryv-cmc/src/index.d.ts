@@ -203,7 +203,7 @@ declare module '@pryv/cmc' {
     readonly ACCEPT_WITHDRAWN: 'cmc-accept-withdrawn';
     /** Requester side: an accept received before the one the relationship is paired with (a later accept replaced it), refused when retried, never retried (open-pryv.io 2.0.0-rc.90+). */
     readonly INCOMING_ACCEPT_SUPERSEDED: 'cmc-incoming-accept-superseded';
-    // Counterparty identity check (open-pryv.io release after 2.0.0-rc.98)
+    // Counterparty identity check (open-pryv.io 2.0.0-rc.99)
     /** The counterparty's claimed identity is not the one its endpoint belongs to; `failure.detail = { claimed, endpoint, cause }`. Permanent. */
     readonly COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified';
     /** The named host's service information could not be read; retried. */
