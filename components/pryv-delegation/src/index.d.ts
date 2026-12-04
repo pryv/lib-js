@@ -179,7 +179,11 @@ declare module '@pryv/delegation' {
     requestAttach(delegateUsername: string): Promise<DelegationRecord>;
     cancelInvite(delegateUsername: string): Promise<void>;
     listDelegates(): Promise<DelegateRecord[]>;
-    /** `opts.keepAccessIds`: consent grants the delegate gave that the owner keeps (core 2.0.0-rc.31+). */
+    /**
+     * `opts.keepAccessIds`: consent grants the delegate gave that the owner keeps (core 2.0.0-rc.31+), each by its
+     * current id as `accesses.get` lists it (`<id>:<serial>` once updated, the bare id only when never updated);
+     * an outdated one is refused (`delegation-invalid-keep-list`, `data.currentSerial`), nothing changed.
+     */
     detachDelegate(delegateUsername: string, opts?: { keepAccessIds?: string[] }): Promise<void>;
 
     // A side (the delegate)

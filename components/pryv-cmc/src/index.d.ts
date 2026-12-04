@@ -57,6 +57,10 @@ declare module '@pryv/cmc' {
   };
 
   export function slugifyHost(host: string): string;
+  /**
+   * `<username>--<host-slug>`; in a name, a run of two or more hyphens is written with one more
+   * (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Never split a slug on `--`: use `parseCounterpartySlug`.
+   */
   export function counterpartySlug(params: CmcCounterpartySlugInput): string;
   export function parseCounterpartySlug(slug: string): CmcParsedCounterpartySlug;
 
@@ -125,6 +129,8 @@ declare module '@pryv/cmc' {
     | 'cmc-membership-offer-expected'
     | 'cmc-offer-stream-not-offerable'
     | 'cmc-invalidate-link-scope-mismatch'
+    | 'stale-access-id'
+    | 'cmc-scope-update-narrowing-incomplete'
     | 'cmc-accept-withdrawn'
     | 'cmc-incoming-accept-superseded'
     | 'cmc-counterparty-unverified'
@@ -177,6 +183,10 @@ declare module '@pryv/cmc' {
     readonly SCOPE_UPDATE_TARGET_NOT_COUNTERPARTY: 'cmc-scope-update-target-not-counterparty';
     readonly SCOPE_UPDATE_NOTHING_TO_APPLY: 'cmc-scope-update-nothing-to-apply';
     readonly SCOPE_UPDATE_LOCAL_APPLY_FAILED: 'cmc-scope-update-local-apply-failed';
+    /** The answer named the grant by the id of an earlier version of it; read it again. */
+    readonly SCOPE_UPDATE_TARGET_STALE: 'stale-access-id';
+    /** The grant changed, but accesses made through it could not all be narrowed: not applied, retried by the server; `cause.detail = { accessId, accessIds }`. */
+    readonly SCOPE_UPDATE_NARROWING_INCOMPLETE: 'cmc-scope-update-narrowing-incomplete';
     readonly SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied';
     readonly SCOPE_UPDATE_OUTCOME_UNKNOWN: 'cmc-scope-update-outcome-unknown';
     readonly SCOPE_REQUEST_DELIVERY_PENDING: 'cmc-scope-request-delivery-pending';
@@ -208,6 +218,8 @@ declare module '@pryv/cmc' {
     readonly COUNTERPARTY_UNVERIFIED: 'cmc-counterparty-unverified';
     /** The named host's service information could not be read; retried. */
     readonly COUNTERPARTY_VERIFICATION_UNAVAILABLE: 'cmc-counterparty-verification-unavailable';
+    /** This platform limits its exchanges to listed platforms and the counterparty's is not one of them; `failure.detail = { host, stage }`. Permanent. */
+    readonly PEER_HOST_NOT_ALLOWED: 'cmc-peer-host-not-allowed';
     /** The event read through the capability URL is not in that capability's own offer stream. Permanent. */
     readonly CAPABILITY_OFFER_NOT_MINTED: 'cmc-capability-offer-not-minted';
     /** Requester side: the granted access was not minted for this account (`failure.detail.cause`). Permanent. */
@@ -719,6 +731,12 @@ declare module '@pryv/cmc' {
     dataGrantAccessId?: string | null;
     /** @deprecated same value as dataGrantAccessId. */
     newDataGrantAccessId?: string | null;
+    /**
+     * The grant's current id (`<id>:<serial>`, the scope update made a new version
+     * of it): the id `accesses.update` / `accesses.delete` take. Null from a core
+     * up to 2.0.0-rc.99, which did not report it.
+     */
+    dataGrantAccessRef?: string | null;
     /** The user-facing permission set now in force on the grant. */
     newPermissions?: Permission[];
     /** False when the grant changed but the collector could not be told yet. */

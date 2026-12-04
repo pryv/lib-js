@@ -122,7 +122,7 @@ const created = await delegation.createAccount({
 
 ## Detach requires a genuine login on B
 
-When the delegate accepted cross-account consents for the account, the owner may keep some of them: `detachDelegate('parent-b', { keepAccessIds: ['<grant id>'] })` (core 2.0.0-rc.31 or later; each id must be a consent grant given through this relationship, else `delegation-invalid-keep-list` and nothing changes). The others are withdrawn and their requesters told.
+When the delegate accepted cross-account consents for the account, the owner may keep some of them: `detachDelegate('parent-b', { keepAccessIds: ['<grant id>'] })` (core 2.0.0-rc.31 or later; each id must be a consent grant given through this relationship, named by its current id as `accesses.get` lists it, `<id>:<serial>` once updated and the bare id only when never updated, else `delegation-invalid-keep-list`, with `data.currentSerial` for an outdated id, and nothing changes: read the grants again). The others are withdrawn and their requesters told.
 
 `detachDelegate` and `cancelInvite` remove a delegation relationship, so they require the account owner to be **genuinely logged in** to the controlled account — a delegate PAT or a control token is rejected. A delegated session therefore cannot walk away with, or tear down, the relationship on its own.
 

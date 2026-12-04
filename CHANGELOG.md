@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc` `errorIds.PEER_HOST_NOT_ALLOWED`** (`'cmc-peer-host-not-allowed'`, open-pryv.io 2.0.0-rc.100): a platform may limit its exchanges to listed platforms; an accept, refuse, chat or system trigger toward another one fails with this id. Also in `CmcErrorId`. Additive.
+- **`@pryv/cmc` `errorIds.SCOPE_UPDATE_NARROWING_INCOMPLETE`** (`'cmc-scope-update-narrowing-incomplete'`) and **`acceptScopeUpdate` `dataGrantAccessRef`** (the grant's current `<id>:<serial>`), open-pryv.io 2.0.0-rc.100, where a scope update makes a new version of the grant and narrows what was made through it. Also in the typings. Additive.
+- **`@pryv/delegation` `detachDelegate` `keepAccessIds`**: documented as the grants' current ids (`<id>:<serial>` once updated, bare only when never updated), which the open-pryv.io 2.0.0-rc.100 requires (`delegation-invalid-keep-list`, `data.currentSerial`, otherwise). No code change.
+- **`@pryv/cmc` `errorIds.SCOPE_UPDATE_TARGET_STALE`** (`'stale-access-id'`, open-pryv.io 2.0.0-rc.100): a scope update naming the grant by the id of an earlier version of it. Also in `CmcErrorId`. Additive.
+
+### Fixed
+
+- **`@pryv/cmc`: `revocationMatches` and `listSweeps` with the id of an updated access.** The API lists an updated access as `<id>:<serial>` while revocation and sweep records name it by its id alone: `revocationMatches` never matched, and `listSweeps({ membershipAccessId })` (with the id `listMembers` gives) returned nothing. Both compare the access, whatever the serial.
+- **`@pryv/cmc`: names that hold `--`.** `counterpartySlug` refused a user name or a host holding a double hyphen (`ab--cd`, a punycode host `xn--...`), so a relationship with such an account had `peerSlug: null` and no chat stream. A run of two or more hyphens of a name is now written with one more (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`) and `parseCounterpartySlug` returns the names unescaped, as open-pryv.io does from the release after 2.0.0-rc.99. Every other slug is unchanged. Never split a slug on `--` yourself.
+
 ## 3.23.0 - 2026-12-04
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.23.0 and `@pryv/cmc` 3.27.0, for
