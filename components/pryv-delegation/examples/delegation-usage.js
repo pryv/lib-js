@@ -10,9 +10,11 @@
  * that account through a delegate token, then tears the relationship down.
  * Run with a real personal API endpoint:
  *
- *   node delegation-usage.js 'https://<token>@<username>.pryv.me/'
+ *   node delegation-usage.js 'https://<token>@<username>.pryv.me/' [invitationToken]
  *
- * The token must be a PERSONAL access token on the guardian's account.
+ * The token must be a PERSONAL access token on the guardian's account. On a
+ * platform where registration needs an invitation token, pass one as the
+ * second argument (core 2.0.0-rc.99 or later).
  */
 
 const pryv = require('pryv');
@@ -30,8 +32,22 @@ async function main () {
 
   // 1. Create a brand-new controlled account (active at birth). Omit the
   //    password to make it reachable only through delegates.
+  //    One account creates a limited number of accounts a day: past it,
+  //    errorIds.TOO_MANY_ACCOUNTS_CREATED (err.data.retryAfterSeconds).
   const childUsername = 'kid-' + Date.now();
-  const created = await delegation.createAccount({ username: childUsername });
+  const invitationToken = process.argv[3];
+  let created;
+  try {
+    created = await delegation.createAccount(invitationToken != null
+      ? { username: childUsername, invitationToken }
+      : { username: childUsername });
+  } catch (err) {
+    if (err.id === errorIds.TOO_MANY_ACCOUNTS_CREATED) {
+      console.log('daily account-creation limit reached, retry in', err.data.retryAfterSeconds, 's');
+      return;
+    }
+    throw err;
+  }
   console.log('created controlled account:', created.delegation.controlled.username,
     '(status:', created.delegation.status + ')');
 

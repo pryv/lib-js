@@ -80,6 +80,12 @@ const errorIds = Object.freeze({
   INVITE_EXPIRED: 'delegation-invite-expired',
   NOT_ACTIVE: 'delegation-not-active',
   USERNAME_TAKEN: 'delegation-username-taken',
+  /**
+   * `createAccount`: the username does not follow the registration rules
+   * (5 to 60 lowercase letters, digits and `-`, not starting nor ending with
+   * `-`).
+   */
+  INVALID_USERNAME: 'delegation-invalid-username',
   UNKNOWN_CORE: 'delegation-unknown-core',
   CREATION_FAILED: 'delegation-creation-failed',
   PERSONAL_TOKEN_REQUIRED: 'delegation-personal-token-required',
@@ -90,7 +96,28 @@ const errorIds = Object.freeze({
    * records no delegation lineage (CMC consent accept / scope update /
    * request). Only the account owner can.
    */
-  GRANT_REQUIRES_OWNER: 'delegation-grant-requires-owner'
+  GRANT_REQUIRES_OWNER: 'delegation-grant-requires-owner',
+  /**
+   * `detachDelegate`: `opts.keepAccessIds` names an access that is not a
+   * consent grant given through the relationship removed; nothing changed.
+   */
+  INVALID_KEEP_LIST: 'delegation-invalid-keep-list',
+  /**
+   * From core 2.0.0-rc.99: an account holds as many pending invites as it
+   * may (`requestAttach`, HTTP 429). `data.side` says which side is full:
+   * `'received'` (the delegate must answer some of its invites first) or
+   * `'sent'` (the inviting account must cancel some; `data.limit` gives the
+   * limit). Invites sent for an account transfer are outside both limits.
+   * Also answered, whatever the limit, to an account already holding 1000 or
+   * more older pending invites until enough of them are deleted.
+   */
+  TOO_MANY_PENDING_INVITES: 'delegation-too-many-pending-invites',
+  /**
+   * From core 2.0.0-rc.99: the account created as many controlled accounts
+   * today as it may (`createAccount`, HTTP 429 with `Retry-After`).
+   * `data: { limit, retryAfterSeconds }`.
+   */
+  TOO_MANY_ACCOUNTS_CREATED: 'delegation-too-many-accounts-created'
 });
 
 const DELEGATION_ID_VALUES = new Set(Object.values(errorIds));
@@ -211,6 +238,11 @@ class Delegation {
    * co-delegate); it stays allowed from core 2.0.0-rc.98, unlike
    * `getToken` / `acceptAttach` / `createAccount`.
    *
+   * From core 2.0.0-rc.99 an invite expires 30 days after it is made, and
+   * pending invites are limited on both sides: past the limit this throws
+   * {@link DelegationError} `delegation-too-many-pending-invites` (429) with
+   * `data.side` `'received'` or `'sent'`.
+   *
    * @param {string} delegateUsername  the account to invite as delegate.
    * @returns {Promise<DelegationRecord>} the pending invite record
    *   `{ relId, delegate:{username}, status:'invite', requestedAt, expiresAt }`.
@@ -233,6 +265,8 @@ class Delegation {
 
   /**
    * List the delegates of the connected (B) account. `GET /delegations/delegates`.
+   * From core 2.0.0-rc.99, invites not answered within their 30 days are left
+   * out (an account-transfer invite stays listed).
    *
    * @returns {Promise<DelegateRecord[]>} each `{ relId, delegate:{username,
    *   hostSlug}, status, requestedAt, activatedAt?, lastTokenIssuedAt? }`.
@@ -279,6 +313,9 @@ class Delegation {
    * Needs a sign-in of A itself: from core 2.0.0-rc.98, a delegate token
    * (a connection obtained with {@link getToken} / {@link openControlled}) is
    * refused with {@link DelegationError} `delegation-chain-not-allowed` (403).
+   * An invite not answered within its 30 days throws
+   * {@link DelegationError} `delegation-invite-expired` (410; from core
+   * 2.0.0-rc.99 the invite is then removed): ask the account to invite again.
    *
    * @param {string} controlledUsername  the inviting account.
    * @returns {Promise<DelegationRecord>} `{ relId, controlled:{username},
@@ -291,6 +328,9 @@ class Delegation {
   /**
    * A refuses a pending invite. `POST /delegations/controlled/{username}/refuse`.
    * A unilateral decline (not a detach) — gated on A's personal token.
+   * From core 2.0.0-rc.99 it applies to a pending invite only: on an active
+   * or stale relationship it throws {@link DelegationError}
+   * `delegation-not-found` (404).
    *
    * @param {string} controlledUsername  the inviting account.
    * @returns {Promise<void>}
@@ -302,6 +342,9 @@ class Delegation {
   /**
    * List the accounts the connected (A) account controls.
    * `GET /delegations/controlled`.
+   *
+   * From core 2.0.0-rc.99, invites not answered within their 30 days are left
+   * out.
    *
    * @returns {Promise<ControlledRecord[]>} each `{ relId, controlled:{username,
    *   hostSlug}, status, requestedAt, activatedAt? }`. `status` may be
@@ -373,6 +416,25 @@ class Delegation {
    * Needs a sign-in of A itself: from core 2.0.0-rc.98, a delegate token is
    * refused with {@link DelegationError} `delegation-chain-not-allowed` (403).
    *
+   * From core 2.0.0-rc.99 the creation follows the platform's registration
+   * policy (unless the platform opts out):
+   *   - where registration needs an invitation token, pass one as
+   *     `params.invitationToken`; without a valid one the core answers
+   *     `400 invitationToken-invalid`;
+   *   - while the platform setup is pending, `403 forbidden`;
+   *   - one account creates at most a set number of accounts a day (20 by
+   *     default): {@link DelegationError} `delegation-too-many-accounts-created`
+   *     (429, `data: { limit, retryAfterSeconds }`);
+   *   - an email already held by another account answers
+   *     `409 item-already-exists` with `data: { email }` (it answered
+   *     `delegation-username-taken` before);
+   *   - a failed creation does not count toward the daily limit, except one
+   *     refused for a wrong invitation token or for an email held by
+   *     another account.
+   * `invitationToken-invalid`, `forbidden` and `item-already-exists` are not
+   * `delegation-*` ids: they reject as plain `pryv` API errors, not as a
+   * {@link DelegationError}.
+   *
    * @param {Object} params
    * @param {string} params.username   the new account's username.
    * @param {string} [params.email]    optional email.
@@ -380,8 +442,9 @@ class Delegation {
    * @param {string} [params.core]     optional target core (id or URL).
    * @param {string} [params.language] optional preferred language.
    * @param {string} [params.invitationToken] the invitation token, where the
-   *   creating core's registration requires one (else refused with
-   *   `invitationToken-invalid`, 400).
+   *   creating core's registration requires one (core 2.0.0-rc.99 or later,
+   *   else refused with `invitationToken-invalid`, 400; an older core
+   *   ignores it).
    * @param {string} [params.emailProof] the proof answered by
    *   `POST {register}email-challenge/verify` for `email` (the code challenge
    *   run with the address's owner). Read only where the platform requires a

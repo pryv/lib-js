@@ -71,6 +71,10 @@ describe('[DELX] @pryv/delegation Level-0 surface', function () {
       expect(errorIds.UNKNOWN_USERNAME).to.equal('delegation-unknown-username');
       expect(errorIds.SELF_NOT_ALLOWED).to.equal('delegation-self-not-allowed');
       expect(errorIds.MIRROR_NOT_STALE).to.equal('delegation-mirror-not-stale');
+      expect(errorIds.INVALID_USERNAME).to.equal('delegation-invalid-username');
+      expect(errorIds.INVALID_KEEP_LIST).to.equal('delegation-invalid-keep-list');
+      expect(errorIds.TOO_MANY_PENDING_INVITES).to.equal('delegation-too-many-pending-invites');
+      expect(errorIds.TOO_MANY_ACCOUNTS_CREATED).to.equal('delegation-too-many-accounts-created');
     });
 
     it('[DELXEB] every id is kebab-case under the delegation- namespace', function () {
@@ -319,6 +323,19 @@ describe('[DELM] @pryv/delegation method → endpoint mapping', function () {
       expect(conn.calls[0].params).to.not.have.property('emailProof');
       expect(conn.calls[0].params).to.not.have.property('invitationToken');
     });
+
+    it('[DIBT1] createAccount forwards invitationToken', async function () {
+      const conn = makeStubConnection({
+        handlers: {
+          'delegations.createAccount': function () {
+            return { delegation: { relId: 'r', controlled: { username: 'x' }, status: 'active' } };
+          }
+        }
+      });
+      const d = Delegation.fromConnection(conn);
+      await d.createAccount({ username: 'x', invitationToken: 'tok-inv' });
+      expect(conn.calls[0].params).to.deep.equal({ username: 'x', invitationToken: 'tok-inv' });
+    });
   });
 
   describe('[DELMO] openControlled round-trip', function () {
@@ -414,6 +431,51 @@ describe('[DELE] @pryv/delegation typed error surfacing', function () {
     try { await d.acceptAttach('kid'); } catch (e) { err = e; }
     expect(err).to.be.instanceOf(DelegationError);
     expect(err.id).to.equal(errorIds.INVITE_EXPIRED);
+  });
+
+  it('[DIBT2] requestAttach surfaces delegation-too-many-pending-invites with data.side', async function () {
+    const conn = makeStubConnection({
+      handlers: {
+        'delegations.requestAttach': function () {
+          return { __error: { id: 'delegation-too-many-pending-invites', message: 'full', data: { side: 'sent', limit: 20 } } };
+        }
+      }
+    });
+    const d = Delegation.fromConnection(conn);
+    let err = null;
+    try { await d.requestAttach('bob'); } catch (e) { err = e; }
+    expect(err).to.be.instanceOf(DelegationError);
+    expect(err.id).to.equal(errorIds.TOO_MANY_PENDING_INVITES);
+    expect(err.data).to.deep.equal({ side: 'sent', limit: 20 });
+  });
+
+  it('[DIBT3] createAccount surfaces delegation-too-many-accounts-created with data', async function () {
+    const conn = makeStubConnection({
+      handlers: {
+        'delegations.createAccount': function () {
+          return { __error: { id: 'delegation-too-many-accounts-created', message: 'limit', data: { limit: 20, retryAfterSeconds: 3600 } } };
+        }
+      }
+    });
+    const d = Delegation.fromConnection(conn);
+    let err = null;
+    try { await d.createAccount({ username: 'x' }); } catch (e) { err = e; }
+    expect(err).to.be.instanceOf(DelegationError);
+    expect(err.id).to.equal(errorIds.TOO_MANY_ACCOUNTS_CREATED);
+    expect(err.data).to.deep.equal({ limit: 20, retryAfterSeconds: 3600 });
+  });
+
+  it('[DIBT4] createAccount: invitationToken-invalid and item-already-exists stay plain API errors', async function () {
+    for (const id of ['invitationToken-invalid', 'item-already-exists']) {
+      const conn = makeStubConnection({
+        handlers: { 'delegations.createAccount': function () { return { __error: { id, message: id } }; } }
+      });
+      const d = Delegation.fromConnection(conn);
+      let err = null;
+      try { await d.createAccount({ username: 'x', invitationToken: 'nope' }); } catch (e) { err = e; }
+      expect(err).to.not.be.instanceOf(DelegationError);
+      expect(err.innerObject.id).to.equal(id);
+    }
   });
 
   it('[DELEF] a non-delegation error passes through unchanged (not a DelegationError)', async function () {
