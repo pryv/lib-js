@@ -288,8 +288,11 @@ class Delegation {
    * The account owner may keep consent grants the delegate gave (core
    * 2.0.0-rc.31 or later): `opts.keepAccessIds` lists them; every other
    * consent grant of the relationship is withdrawn. Each id must be such a
-   * grant, else `delegation-invalid-keep-list` and nothing is changed. An
-   * older core ignores the list and withdraws them all.
+   * grant, named by its current id as `accesses.get` lists it (with its
+   * `:<serial>` once updated, the bare id only for a grant never updated),
+   * else `delegation-invalid-keep-list` (with `data.currentSerial` for an
+   * outdated id) and nothing is changed: read the grants again. An older core
+   * ignores the list and withdraws them all.
    *
    * @param {string} delegateUsername  the delegate to detach.
    * @param {Object} [opts]

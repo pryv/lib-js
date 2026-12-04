@@ -130,6 +130,7 @@ declare module '@pryv/cmc' {
     | 'cmc-offer-stream-not-offerable'
     | 'cmc-invalidate-link-scope-mismatch'
     | 'stale-access-id'
+    | 'cmc-scope-update-narrowing-incomplete'
     | 'cmc-accept-withdrawn'
     | 'cmc-incoming-accept-superseded'
     | 'cmc-counterparty-unverified'
@@ -184,6 +185,8 @@ declare module '@pryv/cmc' {
     readonly SCOPE_UPDATE_LOCAL_APPLY_FAILED: 'cmc-scope-update-local-apply-failed';
     /** The answer named the grant by the id of an earlier version of it; read it again. */
     readonly SCOPE_UPDATE_TARGET_STALE: 'stale-access-id';
+    /** The grant changed, but accesses made through it could not all be narrowed: not applied, retried by the server; `cause.detail = { accessId, accessIds }`. */
+    readonly SCOPE_UPDATE_NARROWING_INCOMPLETE: 'cmc-scope-update-narrowing-incomplete';
     readonly SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied';
     readonly SCOPE_UPDATE_OUTCOME_UNKNOWN: 'cmc-scope-update-outcome-unknown';
     readonly SCOPE_REQUEST_DELIVERY_PENDING: 'cmc-scope-request-delivery-pending';
@@ -728,6 +731,12 @@ declare module '@pryv/cmc' {
     dataGrantAccessId?: string | null;
     /** @deprecated same value as dataGrantAccessId. */
     newDataGrantAccessId?: string | null;
+    /**
+     * The grant's current id (`<id>:<serial>`, the scope update made a new version
+     * of it): the id `accesses.update` / `accesses.delete` take. Null from a core
+     * up to 2.0.0-rc.99, which did not report it.
+     */
+    dataGrantAccessRef?: string | null;
     /** The user-facing permission set now in force on the grant. */
     newPermissions?: Permission[];
     /** False when the grant changed but the collector could not be told yet. */

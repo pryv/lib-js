@@ -365,6 +365,9 @@ const errorIds = Object.freeze({
   SCOPE_UPDATE_LOCAL_APPLY_FAILED: 'cmc-scope-update-local-apply-failed',
   // The answer named the grant by the id of an earlier version of it.
   SCOPE_UPDATE_TARGET_STALE: 'stale-access-id',
+  // The grant changed, but accesses the collector made through it could not
+  // all be narrowed with it: not applied, retried by the server.
+  SCOPE_UPDATE_NARROWING_INCOMPLETE: 'cmc-scope-update-narrowing-incomplete',
   // Client-side: the trigger completed but the server did not report the
   // change as applied (a server that predates applying approved requests).
   SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied',
@@ -1838,6 +1841,9 @@ async function acceptScopeUpdate (conn, scopeRequestEventId, opts) {
     dataGrantAccessId: fc.accessId || null,
     // Kept for callers of earlier versions; same value as dataGrantAccessId.
     newDataGrantAccessId: fc.accessId || null,
+    // The grant's current id (`<id>:<serial>`), for accesses.update; from the
+    // open-pryv.io release after 2.0.0-rc.99, else null.
+    dataGrantAccessRef: fc.accessRef || null,
     newPermissions: fc.newPermissions || [],
     status: fc.status,
     peerNotified: fc.status === 'completed'

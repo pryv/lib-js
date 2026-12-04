@@ -234,6 +234,7 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.USER_CHOICE_NOT_ALLOWED).to.equal('cmc-consent-user-choice-not-allowed');
       expect(cmc.errorIds.SCOPE_UPDATE_TARGET_STREAM_MISMATCH).to.equal('cmc-scope-update-target-stream-mismatch');
       expect(cmc.errorIds.SCOPE_UPDATE_TARGET_STALE).to.equal('stale-access-id');
+      expect(cmc.errorIds.SCOPE_UPDATE_NARROWING_INCOMPLETE).to.equal('cmc-scope-update-narrowing-incomplete');
     });
 
     it('[CMCXEE] mirrors the counterparty identity, internal-stream grant and authorship reasons', function () {
@@ -1481,8 +1482,10 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
     }
 
     it('[CMCL1UA] acceptScopeUpdate posts accept:true and resolves with what the server applied', async function () {
-      const conn = scopeConn({ status: 'completed', applied: true, accessId: 'abc', newPermissions: STEPS });
+      const conn = scopeConn({ status: 'completed', applied: true, accessId: 'abc', accessRef: 'abc:3', newPermissions: STEPS });
       const r = await cmc.acceptScopeUpdate(conn, 'sr-1');
+      expect(r.dataGrantAccessRef).to.equal('abc:3');
+      expect((await cmc.acceptScopeUpdate(scopeConn({ status: 'completed', applied: true, accessId: 'abc', newPermissions: STEPS }), 'sr-1')).dataGrantAccessRef).to.equal(null);
       expect(conn.calls[1].method).to.equal('events.create');
       expect(conn.calls[1].params.streamIds).to.deep.equal([REQUEST_STREAM]);
       expect(conn.calls[1].params.type).to.equal('consent/scope-update-cmc');
