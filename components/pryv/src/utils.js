@@ -2,8 +2,17 @@
  * @license
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
-const regexAPIandToken = /(.+):\/\/(.+)@(.+)/gm;
 const regexSchemaAndPath = /(.+):\/\/(.+)/gm;
+// A scheme, `://`, then the authority (up to the first `/`, `?` or `#`) and
+// the rest. Read the way `new URL()` reads the same string (checked below).
+const regexSchemeAuthorityRest = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/?#]*)(.*)$/s;
+// Characters `new URL()` drops, maps or splits on, which other parsers read
+// differently: never in an apiEndpoint.
+// eslint-disable-next-line no-control-regex
+const regexUnsafeEndpointChars = /[\s\\\u0000-\u001f\u007f]/;
+// Characters a token never holds (they end or change the URL part it sits in).
+// eslint-disable-next-line no-control-regex
+const regexUnsafeTokenChars = /[@/?#\\:\s\u0000-\u001f\u007f]/;
 const buildSearchParams = require('./lib/buildSearchParams');
 
 /**
@@ -80,28 +89,42 @@ const utils = module.exports = {
    * @returns {TokenAndEndpoint}
    */
   extractTokenAndAPIEndpoint: function (apiEndpoint) {
-    regexAPIandToken.lastIndex = 0;
-    const res = regexAPIandToken.exec(apiEndpoint);
-
-    if (res !== null) { // has token
-      // add a trailing '/' to end point if missing
-      if (!res[3].endsWith('/')) {
-        res[3] += '/';
-      }
-      return { endpoint: res[1] + '://' + res[3], token: res[2] };
-    }
-    // else check if valid url
-    regexSchemaAndPath.lastIndex = 0;
-    const res2 = regexSchemaAndPath.exec(apiEndpoint);
-    if (res2 === null) {
+    if (typeof apiEndpoint !== 'string') {
       throw new Error('Cannot find endpoint, invalid URL format');
     }
-    // add a trailing '/' to end point if missing
-    if (!res2[2].endsWith('/')) {
-      res2[2] += '/';
+    const res = regexSchemeAuthorityRest.exec(apiEndpoint);
+    if (res === null || res[2] === '') {
+      throw new Error('Cannot find endpoint, invalid URL format');
     }
-
-    return { endpoint: res2[1] + '://' + res2[2], token: null };
+    const [, scheme, authority, rest] = res;
+    // The token is the authority's user part. An endpoint read differently by
+    // `new URL()` and by this function (an `@` in the path, query or fragment,
+    // more than one `@`, a backslash, white space) would send the token, and
+    // the calls, to a host other than the one a caller checked: refused.
+    if (regexUnsafeEndpointChars.test(apiEndpoint) || rest.includes('@')) {
+      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    }
+    const at = authority.indexOf('@');
+    if (at !== authority.lastIndexOf('@')) {
+      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    }
+    const token = at === -1 ? null : authority.slice(0, at);
+    const host = at === -1 ? authority : authority.slice(at + 1);
+    if (token === '' || host === '') {
+      throw new Error('Cannot find endpoint, invalid URL format');
+    }
+    let endpoint = scheme + '://' + host + rest;
+    // Same host as `new URL()` finds (where it parses the URL at all).
+    let parsed = null;
+    try { parsed = new URL(apiEndpoint); } catch (_e) { /* not a URL new URL() knows: kept as before */ }
+    if (parsed !== null && parsed.host !== '' && parsed.host !== new URL(endpoint).host) {
+      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    }
+    // add a trailing '/' to end point if missing
+    if (!endpoint.endsWith('/')) {
+      endpoint += '/';
+    }
+    return { endpoint, token };
   },
 
   /**
@@ -111,6 +134,9 @@ const utils = module.exports = {
    * @returns {APIEndpoint}
    */
   buildAPIEndpoint: function (tokenAndAPI) {
+    if (tokenAndAPI.token && regexUnsafeTokenChars.test(tokenAndAPI.token)) {
+      throw new Error('Invalid token: it cannot be placed in an apiEndpoint');
+    }
     if (!tokenAndAPI.token) {
       let res = tokenAndAPI.endpoint + '';
       if (!tokenAndAPI.endpoint.endsWith('/')) {

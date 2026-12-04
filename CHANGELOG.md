@@ -16,6 +16,19 @@
   language (e.g. "Sign in with Health Data Safe") in its `buttonSignInMessages.json`. Default `{LOGIN}: {serviceName}`:
   the label is unchanged for services that do not define it.
 
+### Security
+
+- **`pryv`: an `apiEndpoint` is read the way `new URL()` reads it, and an ambiguous one is refused.**
+  `utils.extractTokenAndAPIEndpoint` (used by `new pryv.Connection(apiEndpoint)`) took everything up to the last `@`
+  as the token, so an `@` in the path, query or fragment (`https://good.example/@other.example/`) made the library call
+  another host than the one `new URL(apiEndpoint).host` names: an application that checks the host of an endpoint it
+  received before opening a connection could be sent elsewhere, with the token text. The token is now the user part of
+  the authority only; an endpoint with an `@` after the authority, more than one `@`, a backslash, white space or a
+  control character throws `Invalid apiEndpoint: ambiguous URL`. `utils.buildAPIEndpoint` refuses a token containing
+  `@`, `/`, `?`, `#`, `:`, a backslash or white space. Pryv endpoints never contain those, so a valid endpoint parses as
+  before. Applications that validate an endpoint should still compare `new URL(apiEndpoint).host` with the endpoint the
+  library uses (`connection.endpoint`).
+
 ## 3.26.0 - 2026-12-01
 
 `@pryv/cmc` 3.26.0 only (`pryv` and the other packages stay 3.21.0): revoke helpers wait for the outcome and throw on
