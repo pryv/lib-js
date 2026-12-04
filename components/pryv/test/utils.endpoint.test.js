@@ -82,6 +82,7 @@ describe('[UTLP] apiEndpoint parsing', function () {
       expect(() => extract(e), e).to.throw(/invalid URL format/);
     }
     expect(extract('https://tok@[::1]:3000/')).to.eql({ endpoint: 'https://[::1]:3000/', token: 'tok' });
+    expect(extract('http://tok@pryv_core:3000/u/')).to.eql({ endpoint: 'http://pryv_core:3000/u/', token: 'tok' });
     expect(extract('HTTPS://tok@A.test/a/').token).to.equal('tok');
   });
 

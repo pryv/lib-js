@@ -27,7 +27,8 @@ reads it (security).
   the authority only; an endpoint with an `@` after the authority, more than one `@`, a backslash, white space or a
   control character throws `Invalid apiEndpoint: ambiguous URL`. The endpoint is now read against a strict grammar:
   `http` or `https` only, a token of URL user-part characters without `:` or `%` (a `user:password@` part is refused),
-  a host name, IPv4 or bracketed IPv6 address with an optional port, a path without query or fragment; and
+  an ASCII host name (a Unicode name is given in its `xn--` form), IPv4 or bracketed IPv6 address with an optional
+  port, a path without query or fragment; and
   `new URL()` must parse it to the same host. A value that is not a string (a `URL` object), or a string with
   surrounding white space or a trailing newline, now throws instead of being accepted. `utils.buildAPIEndpoint` refuses
   a token outside that grammar and checks that what it builds reads back the same; `Service.buildAPIEndpoint` (and so

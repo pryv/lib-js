@@ -9,9 +9,9 @@ const regexSchemeAuthorityRest = /^(https?):\/\/([^/?#]*)(.*)$/is;
 // A token: letters, digits and the URL user-part characters that need no
 // encoding and end nothing (no `:`, `@`, `/`, `?`, `#`, `%`, backslash).
 const regexToken = /^[A-Za-z0-9._~!$&'()*+,;=-]+$/;
-// A host: a name or an IPv4 address, or an IPv6 address in brackets, with an
-// optional port.
-const regexHost = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.?)(?::[0-9]{1,5})?$/;
+// A host: a name (ASCII; `_` as container names use) or an IPv4 address, or
+// an IPv6 address in brackets, with an optional port.
+const regexHost = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\.?)(?::[0-9]{1,5})?$/;
 // A path: `/` and the characters a URL path holds without ending or
 // changing it (no `@`, `?`, `#`, backslash, white space).
 const regexPath = /^(?:\/[A-Za-z0-9._~!$&'()*+,;=:%/-]*)?$/;
@@ -151,7 +151,7 @@ const utils = module.exports = {
     const built = utils._buildAPIEndpoint(tokenAndAPI);
     // What is built reads back as the same endpoint and token.
     const back = utils.extractTokenAndAPIEndpoint(built);
-    if ((back.token ?? null) !== (tokenAndAPI.token || null)) {
+    if ((back.token ?? null) !== (tokenAndAPI.token ? String(tokenAndAPI.token) : null)) {
       throw new Error('Invalid apiEndpoint: ambiguous URL');
     }
     return built;
