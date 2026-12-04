@@ -3,16 +3,20 @@
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
 const regexSchemaAndPath = /(.+):\/\/(.+)/gm;
-// A scheme, `://`, then the authority (up to the first `/`, `?` or `#`) and
+// http(s), `://`, then the authority (up to the first `/`, `?` or `#`) and
 // the rest. Read the way `new URL()` reads the same string (checked below).
-const regexSchemeAuthorityRest = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/?#]*)(.*)$/s;
-// Characters `new URL()` drops, maps or splits on, which other parsers read
-// differently: never in an apiEndpoint.
-// eslint-disable-next-line no-control-regex
-const regexUnsafeEndpointChars = /[\s\\\u0000-\u001f\u007f]/;
-// Characters a token never holds (they end or change the URL part it sits in).
-// eslint-disable-next-line no-control-regex
-const regexUnsafeTokenChars = /[@/?#\\:\s\u0000-\u001f\u007f]/;
+const regexSchemeAuthorityRest = /^(https?):\/\/([^/?#]*)(.*)$/is;
+// A token: letters, digits and the URL user-part characters that need no
+// encoding and end nothing (no `:`, `@`, `/`, `?`, `#`, `%`, backslash).
+const regexToken = /^[A-Za-z0-9._~!$&'()*+,;=-]+$/;
+// A host: a name or an IPv4 address, or an IPv6 address in brackets, with an
+// optional port.
+const regexHost = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.?)(?::[0-9]{1,5})?$/;
+// A path: `/` and the characters a URL path holds without ending or
+// changing it (no `@`, `?`, `#`, backslash, white space).
+const regexPath = /^(?:\/[A-Za-z0-9._~!$&'()*+,;=:%/-]*)?$/;
+// A username placed in an endpoint (Pryv usernames: letters, digits, `-`).
+const regexUsername = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const buildSearchParams = require('./lib/buildSearchParams');
 
 /**
@@ -83,10 +87,16 @@ const utils = module.exports = {
   },
 
   /**
-   * From a APIEndpoint URL, return an object (TokenAndAPI) with two properties
+   * From a APIEndpoint URL, return an object (TokenAndAPI) with two properties.
+   * The endpoint is read the way `new URL()` reads it: `http` or `https`, the
+   * token as the authority's user part, a host, an optional port and a path.
    * @memberof pryv.utils
    * @param {APIEndpoint} apiEndpoint
    * @returns {TokenAndEndpoint}
+   * @throws {Error} `Cannot find endpoint, invalid URL format` when it is not such a URL;
+   *   `Invalid apiEndpoint: ambiguous URL` when other URL parsers could read another host
+   *   or token in it (an `@` after the authority, more than one `@`, a query or fragment,
+   *   a backslash, white space, characters outside those of a token, host or path).
    */
   extractTokenAndAPIEndpoint: function (apiEndpoint) {
     if (typeof apiEndpoint !== 'string') {
@@ -97,29 +107,30 @@ const utils = module.exports = {
       throw new Error('Cannot find endpoint, invalid URL format');
     }
     const [, scheme, authority, rest] = res;
-    // The token is the authority's user part. An endpoint read differently by
-    // `new URL()` and by this function (an `@` in the path, query or fragment,
-    // more than one `@`, a backslash, white space) would send the token, and
-    // the calls, to a host other than the one a caller checked: refused.
-    if (regexUnsafeEndpointChars.test(apiEndpoint) || rest.includes('@')) {
-      throw new Error('Invalid apiEndpoint: ambiguous URL');
-    }
+    const ambiguous = () => new Error('Invalid apiEndpoint: ambiguous URL');
+    // Everything is checked against a positive grammar, so `new URL()` and any
+    // other parser find the same token and host: an endpoint that could be
+    // read with another host would send the token, and the calls, to a host
+    // other than the one a caller checked.
     const at = authority.indexOf('@');
-    if (at !== authority.lastIndexOf('@')) {
-      throw new Error('Invalid apiEndpoint: ambiguous URL');
-    }
+    if (at !== authority.lastIndexOf('@')) throw ambiguous();
     const token = at === -1 ? null : authority.slice(0, at);
     const host = at === -1 ? authority : authority.slice(at + 1);
     if (token === '' || host === '') {
       throw new Error('Cannot find endpoint, invalid URL format');
     }
-    let endpoint = scheme + '://' + host + rest;
-    // Same host as `new URL()` finds (where it parses the URL at all).
-    let parsed = null;
-    try { parsed = new URL(apiEndpoint); } catch (_e) { /* not a URL new URL() knows: kept as before */ }
-    if (parsed !== null && parsed.host !== '' && parsed.host !== new URL(endpoint).host) {
-      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    if ((token !== null && !regexToken.test(token)) || !regexHost.test(host) || !regexPath.test(rest)) {
+      throw ambiguous();
     }
+    let endpoint = scheme + '://' + host + rest;
+    // The same host as `new URL()` finds, which must parse it.
+    let parsed;
+    try {
+      parsed = new URL(apiEndpoint);
+    } catch (_e) {
+      throw ambiguous();
+    }
+    if (parsed.host === '' || parsed.host !== new URL(endpoint).host) throw ambiguous();
     // add a trailing '/' to end point if missing
     if (!endpoint.endsWith('/')) {
       endpoint += '/';
@@ -134,9 +145,20 @@ const utils = module.exports = {
    * @returns {APIEndpoint}
    */
   buildAPIEndpoint: function (tokenAndAPI) {
-    if (tokenAndAPI.token && regexUnsafeTokenChars.test(tokenAndAPI.token)) {
+    if (tokenAndAPI.token && !regexToken.test(tokenAndAPI.token)) {
       throw new Error('Invalid token: it cannot be placed in an apiEndpoint');
     }
+    const built = utils._buildAPIEndpoint(tokenAndAPI);
+    // What is built reads back as the same endpoint and token.
+    const back = utils.extractTokenAndAPIEndpoint(built);
+    if ((back.token ?? null) !== (tokenAndAPI.token || null)) {
+      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    }
+    return built;
+  },
+
+  /** @private `buildAPIEndpoint` without its checks. */
+  _buildAPIEndpoint: function (tokenAndAPI) {
     if (!tokenAndAPI.token) {
       let res = tokenAndAPI.endpoint + '';
       if (!tokenAndAPI.endpoint.endsWith('/')) {
@@ -204,6 +226,13 @@ const utils = module.exports = {
       return { token, username: null, host };
     }
     const username = endpoint.slice(tplPrefix.length, endpoint.length - tplSuffix.length);
+    // A "username" holding a dot, a slash or a port is another host or path
+    // that happens to start and end like the template: not this platform's.
+    if (!regexUsername.test(username)) {
+      let host = '';
+      try { host = new URL(endpoint).host; } catch (_e) {}
+      return { token, username: null, host };
+    }
     // Disambiguate by where {username} sits in the template:
     //   - subdomain  → prefix ends with `://` (username right after scheme)
     //   - path-style → prefix has more after `://` (host already in prefix)

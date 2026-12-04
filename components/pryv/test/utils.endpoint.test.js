@@ -69,4 +69,34 @@ describe('[UTLP] apiEndpoint parsing', function () {
     expect(built).to.equal('https://ck1abc@example.test/alice/');
     expect(extract(built)).to.eql({ endpoint: 'https://example.test/alice/', token: 'ck1abc' });
   });
+
+  it('[UTLP7] only http(s) with a token, host, port and path of their own grammar; new URL() must agree', function () {
+    for (const e of [
+      'https://tok@host:99999/', 'https://good.test%40evil.test/', 'https://tok@good.test%2Fx/', 'https://[::1/',
+      'https://[tok@::1]/', 'https://u:p@h.test/', 'https://good.test?x/', 'https://good.test#x', 'https://tok%40x@h.test/',
+      'https://tok@good.test/a?b', 'https://tok@g\uff0food.test/', 'https://tok@good.test/<x>/', 'https://tok@good.test/a|b/'
+    ]) {
+      expect(() => extract(e), e).to.throw(/ambiguous/);
+    }
+    for (const e of ['javascript://x.test/', 'data://x.test/', 'ws://tok@x.test/', 'file:///etc/']) {
+      expect(() => extract(e), e).to.throw(/invalid URL format/);
+    }
+    expect(extract('https://tok@[::1]:3000/')).to.eql({ endpoint: 'https://[::1]:3000/', token: 'tok' });
+    expect(extract('HTTPS://tok@A.test/a/').token).to.equal('tok');
+  });
+
+  it('[UTLP8] decomposeAPIEndpoint names no username for another host that ends like the template', function () {
+    const tpl = 'https://{username}.pryv.me/';
+    expect(pryv.utils.decomposeAPIEndpoint('https://tok@evil.test/x.pryv.me/', tpl)).to.eql({ token: 'tok', username: null, host: 'evil.test' });
+    expect(pryv.utils.decomposeAPIEndpoint('https://tok@alice.pryv.me/', tpl)).to.eql({ token: 'tok', username: 'alice', host: 'pryv.me' });
+    expect(pryv.utils.decomposeAPIEndpoint('https://tok@h.test/alice/', 'https://h.test/{username}/')).to.eql({ token: 'tok', username: 'alice', host: 'h.test' });
+  });
+
+  it('[UTLP9] Service.buildAPIEndpoint refuses a username that would move the endpoint', function () {
+    const info = { api: 'https://{username}.pryv.me/' };
+    for (const username of ['evil.test/', 'a@evil.test', 'a.b', 'a:1', 'a b', '', null]) {
+      expect(() => pryv.Service.buildAPIEndpoint(info, username, 'tok'), String(username)).to.throw(/Invalid username/);
+    }
+    expect(pryv.Service.buildAPIEndpoint(info, 'alice-1', 'tok')).to.equal('https://tok@alice-1.pryv.me/');
+  });
 });

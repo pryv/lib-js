@@ -4,10 +4,11 @@
 
 ## [Unreleased]
 
-## 3.22.0 - 2026-12-01
+## 3.22.0 - 2026-12-04
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/delegation`, `@pryv/encryption` 3.22.0 (`@pryv/cmc` unchanged at
-3.26.0): the sign-in button label format can be set by the service.
+3.26.0): the sign-in button label format can be set by the service, and an apiEndpoint is read the way `new URL()`
+reads it (security).
 
 ### Added
 
@@ -24,10 +25,18 @@
   another host than the one `new URL(apiEndpoint).host` names: an application that checks the host of an endpoint it
   received before opening a connection could be sent elsewhere, with the token text. The token is now the user part of
   the authority only; an endpoint with an `@` after the authority, more than one `@`, a backslash, white space or a
-  control character throws `Invalid apiEndpoint: ambiguous URL`. `utils.buildAPIEndpoint` refuses a token containing
-  `@`, `/`, `?`, `#`, `:`, a backslash or white space. Pryv endpoints never contain those, so a valid endpoint parses as
-  before. Applications that validate an endpoint should still compare `new URL(apiEndpoint).host` with the endpoint the
-  library uses (`connection.endpoint`).
+  control character throws `Invalid apiEndpoint: ambiguous URL`. The endpoint is now read against a strict grammar:
+  `http` or `https` only, a token of URL user-part characters without `:` or `%` (a `user:password@` part is refused),
+  a host name, IPv4 or bracketed IPv6 address with an optional port, a path without query or fragment; and
+  `new URL()` must parse it to the same host. A value that is not a string (a `URL` object), or a string with
+  surrounding white space or a trailing newline, now throws instead of being accepted. `utils.buildAPIEndpoint` refuses
+  a token outside that grammar and checks that what it builds reads back the same; `Service.buildAPIEndpoint` (and so
+  `apiEndpointFor`, `login`, the MFA calls) refuses a username other than letters, digits and `-`, which could move the
+  endpoint, and the password sent to it, to another host. `utils.decomposeAPIEndpoint` names no username when the part
+  matching the template is not one (`https://tok@other.example/x.pryv.me/` is not on pryv.me). `@pryv/socket.io`
+  percent-encodes the token in its query. Pryv endpoints never hold the refused forms, so valid endpoints parse as
+  before (`connection.endpoint` keeps the host as written). Applications that validate an endpoint should compare
+  `new URL(connection.endpoint).host`, the endpoint the library calls.
 
 ## 3.26.0 - 2026-12-01
 

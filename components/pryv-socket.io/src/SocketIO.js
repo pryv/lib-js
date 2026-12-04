@@ -58,7 +58,7 @@ class SocketIO extends EventEmitter {
 
       this.connection.username()
         .then(username => {
-          const socketEndpoint = this.connection.endpoint + username + '?auth=' + this.connection.token;
+          const socketEndpoint = this.connection.endpoint + username + '?auth=' + encodeURIComponent(this.connection.token);
           // Cap reconnects so a server-side outage can't drive a runaway loop.
           // socket.io-client default is reconnectionAttempts: Infinity, max delay 5s.
           // With these settings, a stuck client gives up after ~10 attempts spread

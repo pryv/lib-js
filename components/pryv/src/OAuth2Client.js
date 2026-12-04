@@ -285,11 +285,9 @@ class OAuth2Client {
     if (!apiEndpoint) {
       throw new Error('OAuth2Client: token response is missing the Pryv "apiEndpoint" extension');
     }
-    // Validate the endpoint the Connection will actually send the token to, not
-    // the raw apiEndpoint string: Connection splits token/endpoint on the LAST
-    // `@` (utils regex), so a crafted `http://tok@127.0.0.1/x@evil/` parses as
-    // loopback here but posts the token to `evil` there. Assert on the extracted
-    // endpoint to close that parser-divergence gap.
+    // Validate the endpoint the Connection will actually send the token to (the
+    // extracted one, which refuses an endpoint other parsers could read with
+    // another host), not the raw apiEndpoint string.
     const { endpoint } = utils.extractTokenAndAPIEndpoint(String(apiEndpoint));
     assertSecureApiEndpoint(endpoint);
     // DPoP flow → a SignedConnection bound to the same key the token was
