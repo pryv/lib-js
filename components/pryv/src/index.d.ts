@@ -1952,7 +1952,9 @@ declare module 'pryv' {
 
   export const utils: {
     isBrowser(): boolean;
+    /** @throws Error when the endpoint is not an http(s) URL with a token, host and path of their own grammar, or is ambiguous. */
     extractTokenAndAPIEndpoint(apiEndpoint: string): TokenAndAPIEndpoint;
+    /** @throws Error when the token or the endpoint cannot be placed in an apiEndpoint unambiguously. */
     buildAPIEndpoint(tokenAndAPI: TokenAndAPIEndpoint): string;
     decomposeAPIEndpoint(apiEndpoint: string, serviceInfoApi: string): DecomposedAPIEndpoint;
     browserIsMobileOrTablet(navigator?: string | Navigator): boolean;

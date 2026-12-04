@@ -2,8 +2,21 @@
  * @license
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
-const regexAPIandToken = /(.+):\/\/(.+)@(.+)/gm;
 const regexSchemaAndPath = /(.+):\/\/(.+)/gm;
+// http(s), `://`, then the authority (up to the first `/`, `?` or `#`) and
+// the rest. Read the way `new URL()` reads the same string (checked below).
+const regexSchemeAuthorityRest = /^(https?):\/\/([^/?#]*)(.*)$/is;
+// A token: letters, digits and the URL user-part characters that need no
+// encoding and end nothing (no `:`, `@`, `/`, `?`, `#`, `%`, backslash).
+const regexToken = /^[A-Za-z0-9._~!$&'()*+,;=-]+$/;
+// A host: a name (ASCII; `_` as container names use) or an IPv4 address, or
+// an IPv6 address in brackets, with an optional port.
+const regexHost = /^(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\.?)(?::[0-9]{1,5})?$/;
+// A path: `/` and the characters a URL path holds without ending or
+// changing it (no `@`, `?`, `#`, backslash, white space).
+const regexPath = /^(?:\/[A-Za-z0-9._~!$&'()*+,;=:%/-]*)?$/;
+// A username placed in an endpoint (Pryv usernames: letters, digits, `-`).
+const regexUsername = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const buildSearchParams = require('./lib/buildSearchParams');
 
 /**
@@ -74,34 +87,55 @@ const utils = module.exports = {
   },
 
   /**
-   * From a APIEndpoint URL, return an object (TokenAndAPI) with two properties
+   * From a APIEndpoint URL, return an object (TokenAndAPI) with two properties.
+   * The endpoint is read the way `new URL()` reads it: `http` or `https`, the
+   * token as the authority's user part, a host, an optional port and a path.
    * @memberof pryv.utils
    * @param {APIEndpoint} apiEndpoint
    * @returns {TokenAndEndpoint}
+   * @throws {Error} `Cannot find endpoint, invalid URL format` when it is not such a URL;
+   *   `Invalid apiEndpoint: ambiguous URL` when other URL parsers could read another host
+   *   or token in it (an `@` after the authority, more than one `@`, a query or fragment,
+   *   a backslash, white space, characters outside those of a token, host or path).
    */
   extractTokenAndAPIEndpoint: function (apiEndpoint) {
-    regexAPIandToken.lastIndex = 0;
-    const res = regexAPIandToken.exec(apiEndpoint);
-
-    if (res !== null) { // has token
-      // add a trailing '/' to end point if missing
-      if (!res[3].endsWith('/')) {
-        res[3] += '/';
-      }
-      return { endpoint: res[1] + '://' + res[3], token: res[2] };
-    }
-    // else check if valid url
-    regexSchemaAndPath.lastIndex = 0;
-    const res2 = regexSchemaAndPath.exec(apiEndpoint);
-    if (res2 === null) {
+    if (typeof apiEndpoint !== 'string') {
       throw new Error('Cannot find endpoint, invalid URL format');
     }
-    // add a trailing '/' to end point if missing
-    if (!res2[2].endsWith('/')) {
-      res2[2] += '/';
+    const res = regexSchemeAuthorityRest.exec(apiEndpoint);
+    if (res === null || res[2] === '') {
+      throw new Error('Cannot find endpoint, invalid URL format');
     }
-
-    return { endpoint: res2[1] + '://' + res2[2], token: null };
+    const [, scheme, authority, rest] = res;
+    const ambiguous = () => new Error('Invalid apiEndpoint: ambiguous URL');
+    // Everything is checked against a positive grammar, so `new URL()` and any
+    // other parser find the same token and host: an endpoint that could be
+    // read with another host would send the token, and the calls, to a host
+    // other than the one a caller checked.
+    const at = authority.indexOf('@');
+    if (at !== authority.lastIndexOf('@')) throw ambiguous();
+    const token = at === -1 ? null : authority.slice(0, at);
+    const host = at === -1 ? authority : authority.slice(at + 1);
+    if (token === '' || host === '') {
+      throw new Error('Cannot find endpoint, invalid URL format');
+    }
+    if ((token !== null && !regexToken.test(token)) || !regexHost.test(host) || !regexPath.test(rest)) {
+      throw ambiguous();
+    }
+    let endpoint = scheme + '://' + host + rest;
+    // The same host as `new URL()` finds, which must parse it.
+    let parsed;
+    try {
+      parsed = new URL(apiEndpoint);
+    } catch (_e) {
+      throw ambiguous();
+    }
+    if (parsed.host === '' || parsed.host !== new URL(endpoint).host) throw ambiguous();
+    // add a trailing '/' to end point if missing
+    if (!endpoint.endsWith('/')) {
+      endpoint += '/';
+    }
+    return { endpoint, token };
   },
 
   /**
@@ -111,6 +145,20 @@ const utils = module.exports = {
    * @returns {APIEndpoint}
    */
   buildAPIEndpoint: function (tokenAndAPI) {
+    if (tokenAndAPI.token && !regexToken.test(tokenAndAPI.token)) {
+      throw new Error('Invalid token: it cannot be placed in an apiEndpoint');
+    }
+    const built = utils._buildAPIEndpoint(tokenAndAPI);
+    // What is built reads back as the same endpoint and token.
+    const back = utils.extractTokenAndAPIEndpoint(built);
+    if ((back.token ?? null) !== (tokenAndAPI.token ? String(tokenAndAPI.token) : null)) {
+      throw new Error('Invalid apiEndpoint: ambiguous URL');
+    }
+    return built;
+  },
+
+  /** @private `buildAPIEndpoint` without its checks. */
+  _buildAPIEndpoint: function (tokenAndAPI) {
     if (!tokenAndAPI.token) {
       let res = tokenAndAPI.endpoint + '';
       if (!tokenAndAPI.endpoint.endsWith('/')) {
@@ -178,6 +226,13 @@ const utils = module.exports = {
       return { token, username: null, host };
     }
     const username = endpoint.slice(tplPrefix.length, endpoint.length - tplSuffix.length);
+    // A "username" holding a dot, a slash or a port is another host or path
+    // that happens to start and end like the template: not this platform's.
+    if (!regexUsername.test(username)) {
+      let host = '';
+      try { host = new URL(endpoint).host; } catch (_e) {}
+      return { token, username: null, host };
+    }
     // Disambiguate by where {username} sits in the template:
     //   - subdomain  → prefix ends with `://` (username right after scheme)
     //   - path-style → prefix has more after `://` (host already in prefix)

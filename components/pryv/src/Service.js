@@ -168,6 +168,12 @@ class Service {
    * @returns {APIEndpoint} The constructed API endpoint URL
    */
   static buildAPIEndpoint (serviceInfo, username, token) {
+    // A username is letters, digits and `-`: anything else (a `/`, `@`, `.`
+    // or `:`) would move the endpoint, and the password or token sent to it,
+    // to another host or path.
+    if (typeof username !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(username)) {
+      throw new PryvError('Invalid username: it cannot be placed in an apiEndpoint');
+    }
     const endpoint = serviceInfo.api.replace('{username}', username);
     return utils.buildAPIEndpoint({ endpoint, token });
   }

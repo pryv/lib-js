@@ -275,14 +275,13 @@ describe('[OAUTH-LIB] OAuth2Client', function () {
     });
 
     it('[OAL-B11] refuses a loopback-spoofing apiEndpoint whose real endpoint is a remote http host', async function () {
-      // Connection splits token/endpoint on the LAST `@`, so this parses as
-      // token `tok@127.0.0.1/x`, endpoint `http://evil.example/` — the token
-      // would go to evil.example in cleartext. The guard must validate the
-      // extracted endpoint, not the loopback-looking raw string.
+      // An `@` after the authority once moved the host a Connection called
+      // (token `tok@127.0.0.1/x`, endpoint `http://evil.example/`); such an
+      // endpoint is now refused as ambiguous before any check of its scheme.
       const storage = memoryStorage();
       const client = await primedClient(storage);
       fetchMock.tokenResponse = jsonResponse(tokenBody({ apiEndpoint: 'http://tok@127.0.0.1/x@evil.example/' }));
-      await expect(client.handleCallback('?code=CODE&state=S')).to.be.rejectedWith(/insecure|https/);
+      await expect(client.handleCallback('?code=CODE&state=S')).to.be.rejectedWith(/ambiguous/);
     });
   });
 
