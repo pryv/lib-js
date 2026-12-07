@@ -452,6 +452,30 @@ const errorIds = Object.freeze({
   // identity whose per-peer stream ids would be the same (accept trigger
   // `failure.reason`, permanent; open-pryv.io 2.0.0-rc.99).
   COUNTERPARTY_IDENTITY_CONFLICT: 'cmc-counterparty-identity-conflict',
+  // The same check could not be made (the accesses or the streams could not
+  // be read). Nothing created; retried (open-pryv.io 2.0.0-rc.99).
+  COUNTERPARTY_CONFLICT_CHECK_FAILED: 'cmc-counterparty-conflict-check-failed',
+  // The capability URL, or the peer's apiEndpoint, may not be called (private
+  // or reserved address, http, redirect, oversized answer). Permanent
+  // (open-pryv.io 2.0.0-rc.56).
+  CAPABILITY_DESTINATION_REFUSED: 'cmc-capability-destination-refused',
+  HANDLER_DESTINATION_REFUSED: 'cmc-handler-destination-refused',
+  // Accepter side, on the accept trigger: a redelivered accept answered that
+  // the link is already taken by this account while the grant has no
+  // back-channel yet. The grant is kept and the pairing awaited by the next
+  // retry; retryable (open-pryv.io 2.0.0-rc.100).
+  HANDLER_ACCEPT_AWAITING_PAIRING: 'cmc-handler-accept-awaiting-pairing',
+  // Requester side, seen in the retry queue (open-pryv.io release after
+  // 2.0.0-rc.100). All three are retryable.
+  // The record of an accept received through an invite link whose handling
+  // was cut (a worker stopped or crashed); the retry loop finishes it.
+  INCOMING_ACCEPT_UNFINISHED: 'cmc-incoming-accept-unfinished',
+  // A retried accept found its single-use link claimed by another accepter's
+  // accept being handled. Nothing written.
+  INCOMING_ACCEPT_LINK_CLAIMED: 'cmc-incoming-accept-link-claimed',
+  // A retried accept could not read its link's capability access, or the
+  // relationships it is judged against. Nothing written.
+  INCOMING_ACCEPT_CAPABILITY_UNREADABLE: 'cmc-incoming-accept-capability-unreadable',
   REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed',
   REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed',
   REVOKE_FORBIDDEN: 'cmc-revoke-forbidden',

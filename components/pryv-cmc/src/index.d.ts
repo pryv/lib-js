@@ -236,6 +236,20 @@ declare module '@pryv/cmc' {
     /** 403: a counterparty access changed a chat or system message it did not create. */
     readonly COUNTERPARTY_NOT_AUTHOR: 'cmc-counterparty-not-author';
     readonly COUNTERPARTY_IDENTITY_CONFLICT: 'cmc-counterparty-identity-conflict';
+    /** The counterparty identity conflict check could not be made; retried. */
+    readonly COUNTERPARTY_CONFLICT_CHECK_FAILED: 'cmc-counterparty-conflict-check-failed';
+    /** The capability URL may not be called (private or reserved address, http, redirect, oversized answer). */
+    readonly CAPABILITY_DESTINATION_REFUSED: 'cmc-capability-destination-refused';
+    /** The peer's apiEndpoint may not be called (private or reserved address, http, redirect, oversized answer). */
+    readonly HANDLER_DESTINATION_REFUSED: 'cmc-handler-destination-refused';
+    /** Accepter side: a redelivered accept awaits its pairing; the grant is kept. Retryable. */
+    readonly HANDLER_ACCEPT_AWAITING_PAIRING: 'cmc-handler-accept-awaiting-pairing';
+    /** Requester side: an accept whose handling was cut, finished by the retry loop. Retryable. */
+    readonly INCOMING_ACCEPT_UNFINISHED: 'cmc-incoming-accept-unfinished';
+    /** Requester side: a retried accept found its single-use link claimed by another accept. Retryable. */
+    readonly INCOMING_ACCEPT_LINK_CLAIMED: 'cmc-incoming-accept-link-claimed';
+    /** Requester side: a retried accept could not read its link or relationships. Retryable. */
+    readonly INCOMING_ACCEPT_CAPABILITY_UNREADABLE: 'cmc-incoming-accept-capability-unreadable';
     readonly REVOKE_DELETE_FAILED: 'cmc-revoke-delete-failed';
     readonly REVOKE_DELIVERY_FAILED: 'cmc-revoke-delivery-failed';
     readonly REVOKE_FORBIDDEN: 'cmc-revoke-forbidden';

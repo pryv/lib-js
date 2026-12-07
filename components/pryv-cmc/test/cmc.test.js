@@ -253,6 +253,16 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
     it('[CMCXEF] mirrors the counterparty identity conflict reason', function () {
       expect(cmc.errorIds.COUNTERPARTY_IDENTITY_CONFLICT).to.equal('cmc-counterparty-identity-conflict');
     });
+
+    it('[CMCXEG] mirrors the destination, conflict-check and accept-retry reasons', function () {
+      expect(cmc.errorIds.COUNTERPARTY_CONFLICT_CHECK_FAILED).to.equal('cmc-counterparty-conflict-check-failed');
+      expect(cmc.errorIds.CAPABILITY_DESTINATION_REFUSED).to.equal('cmc-capability-destination-refused');
+      expect(cmc.errorIds.HANDLER_DESTINATION_REFUSED).to.equal('cmc-handler-destination-refused');
+      expect(cmc.errorIds.HANDLER_ACCEPT_AWAITING_PAIRING).to.equal('cmc-handler-accept-awaiting-pairing');
+      expect(cmc.errorIds.INCOMING_ACCEPT_UNFINISHED).to.equal('cmc-incoming-accept-unfinished');
+      expect(cmc.errorIds.INCOMING_ACCEPT_LINK_CLAIMED).to.equal('cmc-incoming-accept-link-claimed');
+      expect(cmc.errorIds.INCOMING_ACCEPT_CAPABILITY_UNREADABLE).to.equal('cmc-incoming-accept-capability-unreadable');
+    });
   });
 });
 

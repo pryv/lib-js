@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc` `errorIds`: seven server reasons the catalogue did not mirror yet.** `CAPABILITY_DESTINATION_REFUSED` and `HANDLER_DESTINATION_REFUSED` (open-pryv.io 2.0.0-rc.56), `COUNTERPARTY_CONFLICT_CHECK_FAILED` (2.0.0-rc.99), `HANDLER_ACCEPT_AWAITING_PAIRING` (2.0.0-rc.100), and the requester-side retry reasons `INCOMING_ACCEPT_UNFINISHED`, `INCOMING_ACCEPT_LINK_CLAIMED` and `INCOMING_ACCEPT_CAPABILITY_UNREADABLE` (the open-pryv.io release after 2.0.0-rc.100, where an accept whose handling was cut is finished by the retry loop). Also in `CmcErrorId`. Additive.
+
 ## @pryv/cmc 3.28.0, @pryv/delegation 3.24.0 - 2026-12-04
 
 `@pryv/cmc` 3.28.0 and `@pryv/delegation` 3.24.0, for open-pryv.io 2.0.0-rc.100: `@pryv/cmc` names that hold a double
