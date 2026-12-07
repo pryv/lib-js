@@ -36,7 +36,7 @@ require('@pryv/socket.io')(pryv);
 
 Other distributions available:
 
-- ES6 version: `https://api.pryv.com/lib-js-socket.io/pryv-socket.io-es6.js`
+- ES6 version: `https://api.pryv.com/lib-js/pryv-socket.io-es6.js`
 - `pryv` library bundled with Socket.IO and Monitor add-ons: `https://api.pryv.com/lib-js/pryv-socket.io-monitor.js`.
 
 
@@ -75,7 +75,7 @@ const apiEndpoint = 'https://{token}@my-computer.backloop.dev:4443/{username}/';
     	console.log('Last 2 events: ', JSON.stringify(res, null, 2));
     });
   } catch (e) {
-    console.log('An error occured: ', e.message);
+    console.log('An error occurred: ', e.message);
   }
 })();
 ```
@@ -84,10 +84,11 @@ const apiEndpoint = 'https://{token}@my-computer.backloop.dev:4443/{username}/';
 
 ```html
 <script src="https://api.pryv.com/lib-js/pryv.js"></script>
-<script src="https://api.pryv.com/lib-js-socket.io/pryv-socket.io.js"></script>
+<script src="https://api.pryv.com/lib-js/pryv-socket.io.js"></script>
 
 <script>
 const apiEndpoint = 'https://{token}@my-computer.backloop.dev:4443/{username}/';
+const conn = new pryv.Connection(apiEndpoint);
 (async function () { 
   try {
     await conn.socket.open();
@@ -96,7 +97,7 @@ const apiEndpoint = 'https://{token}@my-computer.backloop.dev:4443/{username}/';
     	console.log('Last 2 events: ', JSON.stringify(res, null, 2));
     });
   } catch (e) {
-    console.log('An error occured: ', e.message);
+    console.log('An error occurred: ', e.message);
   }
 })();
 </script>

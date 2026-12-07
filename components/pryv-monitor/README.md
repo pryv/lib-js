@@ -30,7 +30,7 @@ require('@pryv/monitor')(pryv);
 
 Other distributions available:
 
-- ES6 version: `https://api.pryv.com/lib-js-monitor/pryv-monitor-es6.js`
+- ES6 version: `https://api.pryv.com/lib-js/pryv-monitor-es6.js`
 - `pryv` library bundled with Socket.IO and Monitor add-ons: `https://api.pryv.com/lib-js/pryv-socket.io-monitor.js`.
 
 
@@ -180,8 +180,8 @@ const apiEndpoint = 'https://ck60yn9yv00011hd3vu1ocpi7@jslibtest.pryv.me';
 
 ```html
 <script src="https://api.pryv.com/lib-js/pryv.js"></script>
-<script src="https://api.pryv.com/lib-js-socket.io/pryv-socket.io.js"></script>
-<script src="https://api.pryv.com/lib-js-monitor/pryv-monitor.js"></script>
+<script src="https://api.pryv.com/lib-js/pryv-socket.io.js"></script>
+<script src="https://api.pryv.com/lib-js/pryv-monitor.js"></script>
 <!--
 The previous lines can be replaced by the bundled version of the library:
 <script src="https://api.pryv.com/lib-js/pryv-socket.io-monitor.js"></script>
