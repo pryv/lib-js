@@ -271,6 +271,8 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.INCOMING_ACCEPT_LINK_CLAIMED).to.equal('cmc-incoming-accept-link-claimed');
       expect(cmc.errorIds.DISPATCH_HANDLER_THREW).to.equal('cmc-dispatch-handler-threw');
       expect(cmc.errorIds.MINT_MISSING_USER).to.equal('cmc-mint-missing-user');
+      expect(cmc.errorIds.CAPABILITY_REQUEST_APP_SCOPE_REQUIRED).to.equal('cmc-capability-request-app-scope-required');
+      expect(cmc.errorIds.CAPABILITY_REQUEST_APP_ID_INVALID).to.equal('cmc-capability-request-app-id-invalid');
       // Every value is a distinct id.
       const values = Object.values(cmc.errorIds);
       expect(new Set(values).size).to.equal(values.length);

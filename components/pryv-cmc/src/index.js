@@ -299,6 +299,15 @@ const errorIds = Object.freeze({
   // `expiresAt: null` (no expiry) on a single-use invite. No expiry is
   // only allowed with `mode: 'open-link'`.
   CAPABILITY_NO_EXPIRY_NOT_ALLOWED: 'cmc-capability-no-expiry-not-allowed',
+  // An invite (a request with a capability) written on no `:_cmc:apps:*`
+  // stream by a token other than the account's personal one: write it on the
+  // app's `:_cmc:apps:<app>[:...]` stream.
+  CAPABILITY_REQUEST_APP_SCOPE_REQUIRED: 'cmc-capability-request-app-scope-required',
+  // The same invite written by the personal token: its `requesterMeta.appId`
+  // names the app scope then, and is missing or not an app code (lower-case
+  // letters, digits and `-`, at most 100 characters, not `chats` or
+  // `collectors`).
+  CAPABILITY_REQUEST_APP_ID_INVALID: 'cmc-capability-request-app-id-invalid',
   // Trigger-event content shape
   HANDLER_MISSING_CAPABILITY_URL: 'cmc-handler-missing-capability-url',
   HANDLER_MISSING_CAPABILITY_ID: 'cmc-handler-missing-capability-id',
@@ -648,7 +657,13 @@ class CmcError extends Error {
  * @param {Object} conn               pryv.Connection (provider side)
  * @param {Object} params
  * @param {string} params.appCode
- * @param {string} params.scopeStreamId          - e.g. ':_cmc:apps:my-app' or a subtree
+ * @param {string} params.scopeStreamId          - e.g. ':_cmc:apps:my-app' or a subtree:
+ *   the invite's app scope. Another stream is taken only from the account's
+ *   personal token, the scope being then `:_cmc:apps:<requesterMeta.appId>`
+ *   (`appCode` unless `requesterMeta` names another; refused with
+ *   `errorIds.CAPABILITY_REQUEST_APP_ID_INVALID` when it is not an app
+ *   code); any other token is refused there
+ *   (`errorIds.CAPABILITY_REQUEST_APP_SCOPE_REQUIRED`).
  * @param {string} params.displayName
  * @param {Array<{streamId,level:string}>} params.requestedPermissions
  * @param {'single-use'|'open-link'} [params.mode='single-use']

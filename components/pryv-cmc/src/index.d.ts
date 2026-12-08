@@ -89,6 +89,8 @@ declare module '@pryv/cmc' {
     | 'cmc-capability-multiple-offers'
     | 'cmc-capability-ttl-out-of-range'
     | 'cmc-capability-no-expiry-not-allowed'
+    | 'cmc-capability-request-app-scope-required'
+    | 'cmc-capability-request-app-id-invalid'
     | 'cmc-handler-missing-capability-url'
     | 'cmc-handler-offer-missing-capability-id'
     | 'cmc-offer-empty-permissions'
@@ -240,6 +242,8 @@ declare module '@pryv/cmc' {
     readonly CAPABILITY_MULTIPLE_OFFERS: 'cmc-capability-multiple-offers';
     readonly CAPABILITY_TTL_OUT_OF_RANGE: 'cmc-capability-ttl-out-of-range';
     readonly CAPABILITY_NO_EXPIRY_NOT_ALLOWED: 'cmc-capability-no-expiry-not-allowed';
+    readonly CAPABILITY_REQUEST_APP_SCOPE_REQUIRED: 'cmc-capability-request-app-scope-required';
+    readonly CAPABILITY_REQUEST_APP_ID_INVALID: 'cmc-capability-request-app-id-invalid';
     readonly HANDLER_MISSING_CAPABILITY_URL: 'cmc-handler-missing-capability-url';
     readonly HANDLER_OFFER_MISSING_CAPABILITY_ID: 'cmc-handler-offer-missing-capability-id';
     readonly OFFER_EMPTY_PERMISSIONS: 'cmc-offer-empty-permissions';
