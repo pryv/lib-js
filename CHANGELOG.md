@@ -8,6 +8,10 @@
 
 - **`@pryv/cmc` `errorIds`: where an invite may be written.** `CAPABILITY_REQUEST_APP_SCOPE_REQUIRED` (`'cmc-capability-request-app-scope-required'`) and `CAPABILITY_REQUEST_APP_ID_INVALID` (`'cmc-capability-request-app-id-invalid'`), both 400 at write from the open-pryv.io release after 2.0.0-rc.101: an invite (`createInvite`) on a `scopeStreamId` outside `:_cmc:apps:*` is taken only from the account's personal token, its app scope then being `:_cmc:apps:<requesterMeta.appId>` (`appCode` by default), which must be an app code; any other token is refused there. Also in `CmcErrorId`. Additive.
 
+### Security
+
+- Dev dependencies: root `overrides` pin `glob` to `^14.0.6` and `minimatch` (7.x to 11.0.9) to `^11.0.10`, closing the open dev-only advisories on `glob` and `minimatch` (test runner and lint tooling). No package change, nothing shipped is affected.
+
 ## @pryv/cmc 3.29.0 - 2026-12-08
 
 `@pryv/cmc` 3.29.0, for open-pryv.io 2.0.0-rc.101: `errorIds` mirrors the server's CMC reasons (the seven reasons the
