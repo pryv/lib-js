@@ -465,8 +465,8 @@ const errorIds = Object.freeze({
   // back-channel yet. The grant is kept and the pairing awaited by the next
   // retry; retryable (open-pryv.io 2.0.0-rc.100).
   HANDLER_ACCEPT_AWAITING_PAIRING: 'cmc-handler-accept-awaiting-pairing',
-  // Requester side, seen in the retry queue (open-pryv.io release after
-  // 2.0.0-rc.100). All three are retryable.
+  // Requester side, seen in the retry queue (open-pryv.io 2.0.0-rc.101).
+  // All three are retryable.
   // The record of an accept received through an invite link whose handling
   // was cut (a worker stopped or crashed); the retry loop finishes it.
   INCOMING_ACCEPT_UNFINISHED: 'cmc-incoming-accept-unfinished',

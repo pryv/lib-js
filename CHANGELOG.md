@@ -4,9 +4,16 @@
 
 ## [Unreleased]
 
+## @pryv/cmc 3.29.0 - 2026-12-08
+
+`@pryv/cmc` 3.29.0, for open-pryv.io 2.0.0-rc.101: `errorIds` mirrors the server's CMC reasons (the seven reasons the
+catalogue did not list yet, among them the requester-side retry reasons of rc.101, then the rest of the server
+catalogue), and `CmcErrorId` holds every value of `errorIds`. Additive, plus a types-only fix. `pryv`,
+`@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` are unchanged at 3.23.0, `@pryv/delegation` at 3.24.0.
+
 ### Added
 
-- **`@pryv/cmc` `errorIds`: seven server reasons the catalogue did not mirror yet.** `CAPABILITY_DESTINATION_REFUSED` and `HANDLER_DESTINATION_REFUSED` (open-pryv.io 2.0.0-rc.56), `COUNTERPARTY_CONFLICT_CHECK_FAILED` (2.0.0-rc.99), `HANDLER_ACCEPT_AWAITING_PAIRING` (2.0.0-rc.100), and the requester-side retry reasons `INCOMING_ACCEPT_UNFINISHED`, `INCOMING_ACCEPT_LINK_CLAIMED` and `INCOMING_ACCEPT_CAPABILITY_UNREADABLE` (the open-pryv.io release after 2.0.0-rc.100, where an accept whose handling was cut is finished by the retry loop). Also in `CmcErrorId`. Additive.
+- **`@pryv/cmc` `errorIds`: seven server reasons the catalogue did not mirror yet.** `CAPABILITY_DESTINATION_REFUSED` and `HANDLER_DESTINATION_REFUSED` (open-pryv.io 2.0.0-rc.56), `COUNTERPARTY_CONFLICT_CHECK_FAILED` (2.0.0-rc.99), `HANDLER_ACCEPT_AWAITING_PAIRING` (2.0.0-rc.100), and the requester-side retry reasons `INCOMING_ACCEPT_UNFINISHED`, `INCOMING_ACCEPT_LINK_CLAIMED` and `INCOMING_ACCEPT_CAPABILITY_UNREADABLE` (open-pryv.io 2.0.0-rc.101, where an accept whose handling was cut is finished by the retry loop). Also in `CmcErrorId`. Additive.
 - **`@pryv/cmc` `errorIds`: the rest of the server catalogue.** The 48 ids an open-pryv.io core records on a trigger (`content.failure.reason`) or answers as `error.data.id` that the export did not list yet, among them `CAPABILITY_ACCESS_NOT_FOUND` (`'cmc-capability-access-not-found'`; cores up to 2.0.0-rc.101 recorded `'capability-access-not-found'`), `INVALIDATE_LINK_FAILED`, the incoming-accept, back-channel, system-channel and revoke ids, and the write-hook ids (`EVENT_TYPE_NOT_ALLOWED`, `NOT_COUNTERPARTY`, `INVALID_EVENT_CONTENT`, `RESERVED_STREAM`, `MINT_FAILED`, `MINT_MISSING_USER`). Additive.
 
 ### Fixed
