@@ -50,4 +50,22 @@ describe('[CMCTY] typings', function () {
   it('[CMCTY5] member chat sentBy: account, pseudonym or absent; counterparty identity and authorship error ids', function () {
     expect(compile('sentBy.ts')).to.deep.equal([]);
   });
+
+  it('[CMCTY6] errorIds: the declared constants are exactly the runtime ones, with the same values, each in CmcErrorId', function () {
+    const declFile = path.join(__dirname, '../src/index.d.ts');
+    const program = ts.createProgram([declFile], { noEmit: true, strict: true, skipLibCheck: true, types: [] });
+    const checker = program.getTypeChecker();
+    const moduleSymbol = checker.getAmbientModules().find((s) => s.name === '"@pryv/cmc"');
+    const exports = checker.getExportsOfModule(moduleSymbol);
+    const errorIdsSymbol = exports.find((s) => s.name === 'errorIds');
+    const declared = {};
+    for (const prop of checker.getTypeOfSymbolAtLocation(errorIdsSymbol, errorIdsSymbol.valueDeclaration).getProperties()) {
+      declared[prop.name] = checker.getTypeOfSymbolAtLocation(prop, prop.valueDeclaration).value;
+    }
+    const runtime = { ...require('../src').errorIds };
+    expect(declared).to.deep.equal(runtime);
+    const union = checker.getDeclaredTypeOfSymbol(exports.find((s) => s.name === 'CmcErrorId')).types.map((t) => t.value);
+    const missing = Object.entries(runtime).filter(([, v]) => !union.includes(v)).map(([k]) => k);
+    expect(missing).to.deep.equal([]);
+  });
 });

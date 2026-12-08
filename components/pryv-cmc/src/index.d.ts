@@ -142,7 +142,93 @@ declare module '@pryv/cmc' {
     | 'cmc-mint-identity-unavailable'
     | 'cmc-protected-stream-grant'
     | 'cmc-counterparty-not-author'
-    | 'cmc-counterparty-identity-conflict';
+    | 'cmc-counterparty-identity-conflict'
+    | 'cmc-capability-destination-refused'
+    | 'cmc-handler-destination-refused'
+    | 'cmc-counterparty-conflict-check-failed'
+    | 'cmc-handler-accept-awaiting-pairing'
+    | 'cmc-handler-trigger-unreadable'
+    | 'cmc-handler-replaced-grant-delete-failed'
+    | 'cmc-handler-writer-unreadable'
+    | 'cmc-incoming-accept-back-channel-update-failed'
+    | 'cmc-dispatch-handler-failed'
+    | 'cmc-dispatch-handler-threw'
+    | 'cmc-dispatch-self-identity-failed'
+    | 'cmc-capability-access-not-found'
+    | 'cmc-invalidate-link-failed'
+    | 'cmc-incoming-refuse-missing-capability-id'
+    | 'cmc-incoming-accept-wrong-type'
+    | 'cmc-incoming-accept-no-granted-apiendpoint'
+    | 'cmc-incoming-accept-from-missing'
+    | 'cmc-incoming-accept-capability-mismatch'
+    | 'cmc-incoming-accept-counterparty-endpoint-mismatch'
+    | 'cmc-incoming-accept-scope-lookup-failed'
+    | 'cmc-incoming-accept-anchor-stream-create-failed'
+    | 'cmc-incoming-accept-age-unreadable'
+    | 'cmc-incoming-accept-capability-unreadable'
+    | 'cmc-incoming-accept-back-channel-duplicate-but-not-found'
+    | 'cmc-incoming-accept-link-claimed'
+    | 'cmc-incoming-accept-unfinished'
+    | 'cmc-back-channel-wrong-type'
+    | 'cmc-back-channel-wrong-stream'
+    | 'cmc-back-channel-from-missing'
+    | 'cmc-back-channel-no-apiendpoint'
+    | 'cmc-back-channel-data-grant-not-found'
+    | 'cmc-back-channel-update-failed'
+    | 'cmc-back-channel-replace-failed'
+    | 'cmc-back-channel-mall-no-get'
+    | 'cmc-back-channel-mall-no-update'
+    | 'cmc-system-stream-not-collector'
+    | 'cmc-system-counterparty-access-not-found'
+    | 'cmc-system-no-remote-apiendpoint'
+    | 'cmc-system-no-remote-collector-stream'
+    | 'cmc-revoke-counterparty-missing'
+    | 'cmc-revoke-counterparty-access-not-found'
+    | 'cmc-revoke-delivery-threw'
+    | 'cmc-invalid-event-content'
+    | 'cmc-not-counterparty'
+    | 'cmc-event-type-not-allowed'
+    | 'cmc-reserved-stream'
+    | 'cmc-mint-failed'
+    | 'cmc-mint-missing-user'
+    | 'cmc-handler-missing-capability-id'
+    | 'cmc-verified-email-required'
+    | 'cmc-self-accept-forbidden'
+    | 'cmc-chat-disabled'
+    | 'cmc-system-messaging-disabled'
+    | 'cmc-clientdata-cmc-forbidden'
+    | 'cmc-reserved-stream-undeletable'
+    | 'cmc-counterparty-identity-missing'
+    | 'cmc-scope-request-not-found'
+    | 'cmc-scope-request-not-from-peer'
+    | 'cmc-scope-request-stream-mismatch'
+    | 'cmc-scope-request-expired'
+    | 'cmc-scope-request-already-answered'
+    | 'cmc-scope-request-invalid'
+    | 'cmc-scope-update-target-not-counterparty'
+    | 'cmc-scope-update-nothing-to-apply'
+    | 'cmc-scope-update-local-apply-failed'
+    | 'cmc-scope-update-target-stream-mismatch'
+    | 'cmc-scope-update-not-applied'
+    | 'cmc-scope-update-outcome-unknown'
+    | 'cmc-scope-request-delivery-pending'
+    | 'cmc-accept-requires-personal-token'
+    | 'cmc-capability-offer-too-large'
+    | 'cmc-granted-permissions-not-subset'
+    | 'cmc-handler-data-grant-name-conflict'
+    | 'cmc-handler-delegation-ended'
+    | 'cmc-insufficient-permissions'
+    | 'cmc-mandatory-permission-refused'
+    | 'cmc-offer-invalid-access-type'
+    | 'cmc-offer-invalid-permissions'
+    | 'cmc-peer-host-not-allowed'
+    | 'cmc-protected-event-write'
+    | 'cmc-revoke-delete-failed'
+    | 'cmc-revoke-delivery-failed'
+    | 'cmc-revoke-forbidden'
+    | 'cmc-revoke-no-peer-endpoint'
+    | 'cmc-revoke-outcome-unknown'
+    | 'cmc-consent-user-choice-not-allowed';
 
   export const errorIds: {
     readonly CAPABILITY_INVALID: 'cmc-capability-invalid';
@@ -284,6 +370,51 @@ declare module '@pryv/cmc' {
     readonly MEMBER_ACCESS_TOKEN_MISSING: 'cmc-member-access-token-missing';
     /** Client-side: `acceptMembership` was given an ordinary offer. */
     readonly MEMBERSHIP_OFFER_EXPECTED: 'cmc-membership-offer-expected';
+    readonly HANDLER_TRIGGER_UNREADABLE: 'cmc-handler-trigger-unreadable';
+    readonly HANDLER_REPLACED_GRANT_DELETE_FAILED: 'cmc-handler-replaced-grant-delete-failed';
+    readonly HANDLER_WRITER_UNREADABLE: 'cmc-handler-writer-unreadable';
+    readonly DISPATCH_HANDLER_FAILED: 'cmc-dispatch-handler-failed';
+    readonly DISPATCH_HANDLER_THREW: 'cmc-dispatch-handler-threw';
+    readonly DISPATCH_SELF_IDENTITY_FAILED: 'cmc-dispatch-self-identity-failed';
+    /** The capability an invalidate-link trigger (or a refuse delivered through an invite link) names is not held by the account. Permanent. Cores up to open-pryv.io 2.0.0-rc.101 recorded `capability-access-not-found`. */
+    readonly CAPABILITY_ACCESS_NOT_FOUND: 'cmc-capability-access-not-found';
+    /** The capability could not be flipped to `invalidated` (`failure.detail.cause`); the link stays open. */
+    readonly INVALIDATE_LINK_FAILED: 'cmc-invalidate-link-failed';
+    readonly INCOMING_REFUSE_MISSING_CAPABILITY_ID: 'cmc-incoming-refuse-missing-capability-id';
+    readonly INCOMING_ACCEPT_WRONG_TYPE: 'cmc-incoming-accept-wrong-type';
+    readonly INCOMING_ACCEPT_NO_GRANTED_APIENDPOINT: 'cmc-incoming-accept-no-granted-apiendpoint';
+    readonly INCOMING_ACCEPT_FROM_MISSING: 'cmc-incoming-accept-from-missing';
+    readonly INCOMING_ACCEPT_CAPABILITY_MISMATCH: 'cmc-incoming-accept-capability-mismatch';
+    readonly INCOMING_ACCEPT_COUNTERPARTY_ENDPOINT_MISMATCH: 'cmc-incoming-accept-counterparty-endpoint-mismatch';
+    readonly INCOMING_ACCEPT_SCOPE_LOOKUP_FAILED: 'cmc-incoming-accept-scope-lookup-failed';
+    readonly INCOMING_ACCEPT_ANCHOR_STREAM_CREATE_FAILED: 'cmc-incoming-accept-anchor-stream-create-failed';
+    readonly INCOMING_ACCEPT_AGE_UNREADABLE: 'cmc-incoming-accept-age-unreadable';
+    readonly INCOMING_ACCEPT_BACK_CHANNEL_UPDATE_FAILED: 'cmc-incoming-accept-back-channel-update-failed';
+    readonly INCOMING_ACCEPT_BACK_CHANNEL_DUPLICATE_BUT_NOT_FOUND: 'cmc-incoming-accept-back-channel-duplicate-but-not-found';
+    readonly BACK_CHANNEL_WRONG_TYPE: 'cmc-back-channel-wrong-type';
+    readonly BACK_CHANNEL_WRONG_STREAM: 'cmc-back-channel-wrong-stream';
+    readonly BACK_CHANNEL_FROM_MISSING: 'cmc-back-channel-from-missing';
+    readonly BACK_CHANNEL_NO_APIENDPOINT: 'cmc-back-channel-no-apiendpoint';
+    readonly BACK_CHANNEL_DATA_GRANT_NOT_FOUND: 'cmc-back-channel-data-grant-not-found';
+    readonly BACK_CHANNEL_UPDATE_FAILED: 'cmc-back-channel-update-failed';
+    readonly BACK_CHANNEL_REPLACE_FAILED: 'cmc-back-channel-replace-failed';
+    readonly BACK_CHANNEL_MALL_NO_GET: 'cmc-back-channel-mall-no-get';
+    readonly BACK_CHANNEL_MALL_NO_UPDATE: 'cmc-back-channel-mall-no-update';
+    readonly SYSTEM_STREAM_NOT_COLLECTOR: 'cmc-system-stream-not-collector';
+    readonly SYSTEM_COUNTERPARTY_ACCESS_NOT_FOUND: 'cmc-system-counterparty-access-not-found';
+    readonly SYSTEM_NO_REMOTE_APIENDPOINT: 'cmc-system-no-remote-apiendpoint';
+    readonly SYSTEM_NO_REMOTE_COLLECTOR_STREAM: 'cmc-system-no-remote-collector-stream';
+    readonly REVOKE_COUNTERPARTY_MISSING: 'cmc-revoke-counterparty-missing';
+    readonly REVOKE_COUNTERPARTY_ACCESS_NOT_FOUND: 'cmc-revoke-counterparty-access-not-found';
+    readonly REVOKE_DELIVERY_THREW: 'cmc-revoke-delivery-threw';
+    // API errors (`error.data.id`) of the server's write hooks
+    readonly INVALID_EVENT_CONTENT: 'cmc-invalid-event-content';
+    readonly NOT_COUNTERPARTY: 'cmc-not-counterparty';
+    /** A write on `:_cmc:inbox` of a type the inbox does not take, or a `consent/refuse-cmc` a relationship access writes anywhere else. */
+    readonly EVENT_TYPE_NOT_ALLOWED: 'cmc-event-type-not-allowed';
+    readonly RESERVED_STREAM: 'cmc-reserved-stream';
+    readonly MINT_FAILED: 'cmc-mint-failed';
+    readonly MINT_MISSING_USER: 'cmc-mint-missing-user';
   };
 
   /** Typed CMC failure surfaced by Level-1 functions. */

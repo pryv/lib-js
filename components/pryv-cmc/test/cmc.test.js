@@ -263,6 +263,18 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.INCOMING_ACCEPT_LINK_CLAIMED).to.equal('cmc-incoming-accept-link-claimed');
       expect(cmc.errorIds.INCOMING_ACCEPT_CAPABILITY_UNREADABLE).to.equal('cmc-incoming-accept-capability-unreadable');
     });
+
+    it('[CMCXEH] mirrors the rest of the server catalogue, the capability-not-found id under its prefixed value', function () {
+      expect(cmc.errorIds.CAPABILITY_ACCESS_NOT_FOUND).to.equal('cmc-capability-access-not-found');
+      expect(cmc.errorIds.INVALIDATE_LINK_FAILED).to.equal('cmc-invalidate-link-failed');
+      expect(cmc.errorIds.EVENT_TYPE_NOT_ALLOWED).to.equal('cmc-event-type-not-allowed');
+      expect(cmc.errorIds.INCOMING_ACCEPT_LINK_CLAIMED).to.equal('cmc-incoming-accept-link-claimed');
+      expect(cmc.errorIds.DISPATCH_HANDLER_THREW).to.equal('cmc-dispatch-handler-threw');
+      expect(cmc.errorIds.MINT_MISSING_USER).to.equal('cmc-mint-missing-user');
+      // Every value is a distinct id.
+      const values = Object.values(cmc.errorIds);
+      expect(new Set(values).size).to.equal(values.length);
+    });
   });
 });
 

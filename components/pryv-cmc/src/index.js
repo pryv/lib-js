@@ -534,7 +534,86 @@ const errorIds = Object.freeze({
   // but the answer reached the client without the token: ask again.
   MEMBER_ACCESS_TOKEN_MISSING: 'cmc-member-access-token-missing',
   // Client-side: `acceptMembership` was given an ordinary offer.
-  MEMBERSHIP_OFFER_EXPECTED: 'cmc-membership-offer-expected'
+  MEMBERSHIP_OFFER_EXPECTED: 'cmc-membership-offer-expected',
+  // Accepter side, an accept run again by the server's retry loop: its
+  // trigger could not be read, the grant of an accept replaced since could
+  // not be deleted, or the accesses could not be read to judge again the
+  // access that wrote it. Retried.
+  HANDLER_TRIGGER_UNREADABLE: 'cmc-handler-trigger-unreadable',
+  HANDLER_REPLACED_GRANT_DELETE_FAILED: 'cmc-handler-replaced-grant-delete-failed',
+  HANDLER_WRITER_UNREADABLE: 'cmc-handler-writer-unreadable',
+  // The server's dispatch: the handler failed without naming a reason or
+  // threw, or the account's own identity could not be resolved. Retried.
+  DISPATCH_HANDLER_FAILED: 'cmc-dispatch-handler-failed',
+  DISPATCH_HANDLER_THREW: 'cmc-dispatch-handler-threw',
+  DISPATCH_SELF_IDENTITY_FAILED: 'cmc-dispatch-self-identity-failed',
+  // The capability an invalidate-link trigger names (or a refuse delivered
+  // through an invite link, on the requester's core) is not held by the
+  // account: never minted there, or deleted. Permanent. Cores up to
+  // open-pryv.io 2.0.0-rc.101 recorded it as `capability-access-not-found`.
+  CAPABILITY_ACCESS_NOT_FOUND: 'cmc-capability-access-not-found',
+  // The capability could not be flipped to `invalidated`
+  // (`failure.detail.cause`); the link stays open.
+  INVALIDATE_LINK_FAILED: 'cmc-invalidate-link-failed',
+  // Requester side: a refuse delivered through an invite link carries no
+  // `capabilityId`. Permanent.
+  INCOMING_REFUSE_MISSING_CAPABILITY_ID: 'cmc-incoming-refuse-missing-capability-id',
+  // Requester side, an accept received through an invite link.
+  INCOMING_ACCEPT_WRONG_TYPE: 'cmc-incoming-accept-wrong-type',
+  INCOMING_ACCEPT_NO_GRANTED_APIENDPOINT: 'cmc-incoming-accept-no-granted-apiendpoint',
+  INCOMING_ACCEPT_FROM_MISSING: 'cmc-incoming-accept-from-missing',
+  // It names another capability than the link it arrived through, or a
+  // counterparty whose relationship was made with another endpoint. Permanent.
+  INCOMING_ACCEPT_CAPABILITY_MISMATCH: 'cmc-incoming-accept-capability-mismatch',
+  INCOMING_ACCEPT_COUNTERPARTY_ENDPOINT_MISMATCH: 'cmc-incoming-accept-counterparty-endpoint-mismatch',
+  // Storage reads or writes that failed (the relationship access could not
+  // be updated to the new grant, among them); retried.
+  INCOMING_ACCEPT_SCOPE_LOOKUP_FAILED: 'cmc-incoming-accept-scope-lookup-failed',
+  INCOMING_ACCEPT_ANCHOR_STREAM_CREATE_FAILED: 'cmc-incoming-accept-anchor-stream-create-failed',
+  INCOMING_ACCEPT_AGE_UNREADABLE: 'cmc-incoming-accept-age-unreadable',
+  INCOMING_ACCEPT_BACK_CHANNEL_UPDATE_FAILED: 'cmc-incoming-accept-back-channel-update-failed',
+  // The back-channel access name is taken, yet no access holds it.
+  INCOMING_ACCEPT_BACK_CHANNEL_DUPLICATE_BUT_NOT_FOUND: 'cmc-incoming-accept-back-channel-duplicate-but-not-found',
+  // Accepter side, a back-channel delivered to `:_cmc:inbox`: another type or
+  // stream (permanent), no usable `from` or `apiEndpoint`, no matching data
+  // grant; the grant could not be stamped, or a grant it replaces could not
+  // be ended (`failure.detail.failedAccessIds`), both retried; storage wiring
+  // faults.
+  BACK_CHANNEL_WRONG_TYPE: 'cmc-back-channel-wrong-type',
+  BACK_CHANNEL_WRONG_STREAM: 'cmc-back-channel-wrong-stream',
+  BACK_CHANNEL_FROM_MISSING: 'cmc-back-channel-from-missing',
+  BACK_CHANNEL_NO_APIENDPOINT: 'cmc-back-channel-no-apiendpoint',
+  BACK_CHANNEL_DATA_GRANT_NOT_FOUND: 'cmc-back-channel-data-grant-not-found',
+  BACK_CHANNEL_UPDATE_FAILED: 'cmc-back-channel-update-failed',
+  BACK_CHANNEL_REPLACE_FAILED: 'cmc-back-channel-replace-failed',
+  BACK_CHANNEL_MALL_NO_GET: 'cmc-back-channel-mall-no-get',
+  BACK_CHANNEL_MALL_NO_UPDATE: 'cmc-back-channel-mall-no-update',
+  // A system trigger (alert, ack, scope request or update) on no collectors
+  // stream, or one no relationship serves, or a relationship whose handshake
+  // is not complete. Permanent.
+  SYSTEM_STREAM_NOT_COLLECTOR: 'cmc-system-stream-not-collector',
+  SYSTEM_COUNTERPARTY_ACCESS_NOT_FOUND: 'cmc-system-counterparty-access-not-found',
+  SYSTEM_NO_REMOTE_APIENDPOINT: 'cmc-system-no-remote-apiendpoint',
+  SYSTEM_NO_REMOTE_COLLECTOR_STREAM: 'cmc-system-no-remote-collector-stream',
+  // A revoke naming neither a counterparty (by its stream) nor an `accessId`,
+  // or no relationship access matching (permanent); in a revoke's
+  // `deliveryFailure.reason`, a delivery to the peer that threw.
+  REVOKE_COUNTERPARTY_MISSING: 'cmc-revoke-counterparty-missing',
+  REVOKE_COUNTERPARTY_ACCESS_NOT_FOUND: 'cmc-revoke-counterparty-access-not-found',
+  REVOKE_DELIVERY_THREW: 'cmc-revoke-delivery-threw',
+  // API errors (`error.data.id`, 400 `invalid-operation`) of the server's
+  // write hooks: content that does not validate (`data.errors`); a write on
+  // `:_cmc:inbox` by an access that is no relationship access, or of a type
+  // the inbox does not take (EVENT_TYPE_NOT_ALLOWED also refuses a
+  // `consent/refuse-cmc` a relationship access writes anywhere else); a stream
+  // created or moved into a plugin-managed region of `:_cmc:`; an invite
+  // whose capability could not be minted.
+  INVALID_EVENT_CONTENT: 'cmc-invalid-event-content',
+  NOT_COUNTERPARTY: 'cmc-not-counterparty',
+  EVENT_TYPE_NOT_ALLOWED: 'cmc-event-type-not-allowed',
+  RESERVED_STREAM: 'cmc-reserved-stream',
+  MINT_FAILED: 'cmc-mint-failed',
+  MINT_MISSING_USER: 'cmc-mint-missing-user'
 });
 
 // --- Level-1 protocol functions ---
