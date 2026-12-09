@@ -4,25 +4,23 @@
 
 ## [Unreleased]
 
-### Added
-
-- **`@pryv/cmc` `errorIds`: where an invite may be written.** `CAPABILITY_REQUEST_APP_SCOPE_REQUIRED` (`'cmc-capability-request-app-scope-required'`) and `CAPABILITY_REQUEST_APP_ID_INVALID` (`'cmc-capability-request-app-id-invalid'`), both 400 at write from the open-pryv.io release after 2.0.0-rc.101: an invite (`createInvite`) on a `scopeStreamId` outside `:_cmc:apps:*` is taken only from the account's personal token, its app scope then being `:_cmc:apps:<requesterMeta.appId>` (`appCode` by default), which must be an app code; any other token is refused there. Also in `CmcErrorId`. Additive.
-
 ### Security
 
 - Dev dependencies: root `overrides` pin `glob` to `^14.0.6` and `minimatch` (7.x to 11.0.9) to `^11.0.10`, closing the open dev-only advisories on `glob` and `minimatch` (test runner and lint tooling). No package change, nothing shipped is affected.
 
 ## @pryv/cmc 3.29.0 - 2026-12-08
 
-`@pryv/cmc` 3.29.0, for open-pryv.io 2.0.0-rc.101: `errorIds` mirrors the server's CMC reasons (the seven reasons the
-catalogue did not list yet, among them the requester-side retry reasons of rc.101, then the rest of the server
-catalogue), and `CmcErrorId` holds every value of `errorIds`. Additive, plus a types-only fix. `pryv`,
+`@pryv/cmc` 3.29.0, for open-pryv.io 2.0.0-rc.101 and 2.0.0-rc.102: `errorIds` mirrors the server's CMC reasons (the
+seven reasons the catalogue did not list yet, among them the requester-side retry reasons of rc.101, then the rest of
+the server catalogue, and the two invite-scope ids of rc.102), and `CmcErrorId` holds every value of `errorIds`.
+Additive, plus a types-only fix. `pryv`,
 `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` are unchanged at 3.23.0, `@pryv/delegation` at 3.24.0.
 
 ### Added
 
 - **`@pryv/cmc` `errorIds`: seven server reasons the catalogue did not mirror yet.** `CAPABILITY_DESTINATION_REFUSED` and `HANDLER_DESTINATION_REFUSED` (open-pryv.io 2.0.0-rc.56), `COUNTERPARTY_CONFLICT_CHECK_FAILED` (2.0.0-rc.99), `HANDLER_ACCEPT_AWAITING_PAIRING` (2.0.0-rc.100), and the requester-side retry reasons `INCOMING_ACCEPT_UNFINISHED`, `INCOMING_ACCEPT_LINK_CLAIMED` and `INCOMING_ACCEPT_CAPABILITY_UNREADABLE` (open-pryv.io 2.0.0-rc.101, where an accept whose handling was cut is finished by the retry loop). Also in `CmcErrorId`. Additive.
 - **`@pryv/cmc` `errorIds`: the rest of the server catalogue.** The 48 ids an open-pryv.io core records on a trigger (`content.failure.reason`) or answers as `error.data.id` that the export did not list yet, among them `CAPABILITY_ACCESS_NOT_FOUND` (`'cmc-capability-access-not-found'`; cores up to 2.0.0-rc.101 recorded `'capability-access-not-found'`), `INVALIDATE_LINK_FAILED`, the incoming-accept, back-channel, system-channel and revoke ids, and the write-hook ids (`EVENT_TYPE_NOT_ALLOWED`, `NOT_COUNTERPARTY`, `INVALID_EVENT_CONTENT`, `RESERVED_STREAM`, `MINT_FAILED`, `MINT_MISSING_USER`). Additive.
+- **`@pryv/cmc` `errorIds`: where an invite may be written.** `CAPABILITY_REQUEST_APP_SCOPE_REQUIRED` (`'cmc-capability-request-app-scope-required'`) and `CAPABILITY_REQUEST_APP_ID_INVALID` (`'cmc-capability-request-app-id-invalid'`), both 400 at write from open-pryv.io 2.0.0-rc.102: an invite (`createInvite`) on a `scopeStreamId` outside `:_cmc:apps:*` is taken only from the account's personal token, its app scope then being `:_cmc:apps:<requesterMeta.appId>` (`appCode` by default), which must be an app code; any other token is refused there. Also in `CmcErrorId`. Additive.
 
 ### Fixed
 
