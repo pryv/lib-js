@@ -9,6 +9,7 @@ declare global {
   // API types
   type APIEndpoint = string;
   type TokenAndEndpoint = PryvModule.TokenAndAPIEndpoint;
+  type RequestOptions = PryvModule.RequestOptions;
 
   // Core classes (for JSDoc @param {Connection} etc.)
   // `socket` comes from the @pryv/socket.io augmentation of `Connection`

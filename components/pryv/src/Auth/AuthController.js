@@ -375,7 +375,7 @@ class AuthController {
     // required here: Connection is not needed before the first switch
     const Connection = require('../Connection');
     try {
-      return await new Connection(apiEndpoint).accessInfo(true);
+      return await new Connection(apiEndpoint).accessInfo(true, this.service?.options);
     } catch (e) {
       // accessInfo() rejects an error answer with a PryvError carrying the
       // server's error; anything else (network failure, unreadable answer) is thrown
@@ -526,7 +526,10 @@ class AuthController {
         const { response, body } = await utils.fetchPost(
           // @ts-ignore - this is bound via .call()
           this.serviceInfo.access,
-          request
+          request,
+          undefined,
+          // @ts-ignore - this is bound via .call()
+          this.service?.options
         );
         if (!response.ok) {
           // The server's message, id and status; the body stays on `response`,
@@ -559,7 +562,7 @@ class AuthController {
         return;
       }
       // @ts-ignore - this is bound via .call()
-      const pollResponse = await pollAccess(this.state?.poll);
+      const pollResponse = await pollAccess(this.state?.poll, this.service?.options);
       // a newer request, a sign-out or a re-initialization replaced this one
       // @ts-ignore - this is bound via .call()
       if (this._authFlowId !== flowId) return;
@@ -584,7 +587,7 @@ class AuthController {
         // listener filter are untouched.
         if (handoff.isHandoffBody(pollResponse)) {
           try {
-            const entry = await handoff.resolveHandoff(pollResponse, this._authFlowKey);
+            const entry = await handoff.resolveHandoff(pollResponse, this._authFlowKey, this.service?.options);
             pollResponse.apiEndpoint = entry.apiEndpoint;
             pollResponse.token = entry.token;
             pollResponse.username = entry.username;
@@ -633,10 +636,10 @@ class AuthController {
         this.state = pollResponse;
       }
 
-      async function pollAccess (pollUrl) {
+      async function pollAccess (pollUrl, requestOptions) {
         try {
           // a REFUSED answer (403) is handled by the caller like any other body
-          const { body } = await utils.fetchGet(pollUrl);
+          const { body } = await utils.fetchGet(pollUrl, undefined, undefined, requestOptions);
           // unknown or expired key, a server error body, no body: ERROR, as
           // the redirect path (never a state without a status)
           if (body?.status == null) return unreadableAnswerState(body);

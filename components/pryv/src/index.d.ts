@@ -411,6 +411,25 @@ declare module 'pryv' {
   }
 
   /**
+   * Timeout and cancellation of a request. `signal`: aborting it cancels the
+   * request, which rejects with the signal's reason. `timeoutMs`: cut the
+   * request (response headers and body) after this many milliseconds, which
+   * rejects with a `TimeoutError`; 0: no timeout; null or absent: the
+   * default (the connection's or service's `timeoutMs`, else none).
+   */
+  export type RequestOptions = {
+    signal?: AbortSignal | AbortSignal[] | null;
+    timeoutMs?: number | null;
+  };
+
+  /** Rejection of a request that exceeded its `timeoutMs`. */
+  export class TimeoutError extends globalThis.Error {
+    constructor(what: string, timeoutMs: number);
+    name: 'TimeoutError';
+    timeoutMs: number;
+  }
+
+  /**
    * Thrown by `Service.login` when the platform returned `{ mfaToken }`
    * instead of `{ token }`. Carries the `mfaToken` so the consumer can
    * call `Service.mfaVerify(userId, err.mfaToken, code)` after prompting
@@ -1039,19 +1058,24 @@ declare module 'pryv' {
     api<Calls extends APICall[] = APICall[]>(
       apiCalls: Calls,
       progress?: APICallProgressHandler,
+      requestOptions?: RequestOptions,
     ): Promise<Array<TypedAPICallResult>>;
     apiOne<T extends keyof APICallMethods>(
-      method: T, 
-      params: APICallMethods[T]['params'], 
+      method: T,
+      params: APICallMethods[T]['params'],
+      expectedKey?: undefined,
+      requestOptions?: RequestOptions,
     ): Promise<APICallMethods[T]['res']>;
     apiOne<T extends keyof APICallMethods, U extends APICallResultKey<APICallMethods[T]['res']>>(
       method: T,
       params: APICallMethods[T]['params'],
-      expectedKey: U
+      expectedKey: U,
+      requestOptions?: RequestOptions,
     ): Promise<APICallResultValue<APICallMethods[T]['res'], U>>;
     getEventsStreamed(
       queryParams: Partial<EventQueryParamsStreamQuery>,
       forEachEvent: StreamedEventsHandler,
+      requestOptions?: RequestOptions,
     ): Promise<StreamedEventsResult>;
     /**
      * Latest event per value for a content path (form-prefill lookup).
@@ -1061,31 +1085,36 @@ declare module 'pryv' {
       path: string,
       values: Array<string | number | boolean>,
       baseQuery?: Partial<EventQueryParamsStreamQuery>,
+      requestOptions?: RequestOptions,
     ): Promise<Map<string | number | boolean, Event>>;
     createEventWithFile(
       params: EventFileCreationParams,
       filePath: string | Buffer | Blob,
+      requestOptions?: RequestOptions,
     ): Promise<EventAPICallRes>;
     createEventWithFormData(
       params: EventFileCreationParams,
       formData: FormData,
+      requestOptions?: RequestOptions,
     ): Promise<EventAPICallRes>;
     createEventWithFileFromBuffer(
       params: EventFileCreationParams,
       bufferData: string | Buffer | Blob,
       filename: string,
+      requestOptions?: RequestOptions,
     ): Promise<EventAPICallRes>;
     addPointsToHFEvent(
       eventId: Identifier,
       fields: string[],
       points: Array<Array<number | string>>,
+      requestOptions?: RequestOptions,
     ): Promise<HFSeriesAddResult>;
     /**
      * Memoized (successes only); pass `forceRefresh: true` to bypass + refresh the cache.
      * Rejects with a `PryvError` when the server answers with an error (e.g. `invalid-access-token`),
      * the server's error on `innerObject`, as `apiOne()` does.
      */
-    accessInfo(forceRefresh?: boolean): Promise<AccessInfo>;
+    accessInfo(forceRefresh?: boolean, requestOptions?: RequestOptions): Promise<AccessInfo>;
     /** Update an access by composite id. */
     updateAccess(id: string, changes: object): Promise<object>;
     /** Fetch an access including its full version history. */
@@ -1095,13 +1124,19 @@ declare module 'pryv' {
     readonly apiEndpoint: string;
     readonly token: string | null;
     readonly endpoint: string;
-    options: { chunkSize: number };
+    /**
+     * `chunkSize`: calls per HTTP request in `api()`. `timeoutMs` (0: none) and
+     * `signal` (null: none) apply to every request of this connection; a
+     * call's own `requestOptions.timeoutMs` replaces the timeout, both signals apply.
+     */
+    options: { chunkSize: number; timeoutMs: number; signal: AbortSignal | null };
 
     post(
       path: string,
       data: Object | any[],
+      requestOptions?: RequestOptions,
     ): Promise<Object | Object[]>;
-    get(path: string, queryParams?: Object): Promise<Object | Object[]>;
+    get(path: string, queryParams?: Object, requestOptions?: RequestOptions): Promise<Object | Object[]>;
 
     /** @internal */
     _chunkedBatchCall(
@@ -1190,7 +1225,10 @@ declare module 'pryv' {
     constructor (
       serviceInfoUrl: string,
       serviceCustomizations?: serviceCustomizations,
+      options?: RequestOptions,
     );
+    /** `timeoutMs` / `signal` for every HTTP request of this service; shared with the Connection that created it. */
+    options: RequestOptions;
     info(forceFetch?: boolean): Promise<ServiceInfo>;
     setServiceInfo(serviceInfo: Partial<ServiceInfo>): void;
     assets(forceFetch?: boolean): Promise<ServiceAssets | null>;

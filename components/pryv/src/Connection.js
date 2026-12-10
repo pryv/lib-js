@@ -9,6 +9,7 @@ const PryvError = require('./lib/PryvError');
 const StaleAccessIdError = require('./lib/StaleAccessIdError');
 const buildSearchParams = require('./lib/buildSearchParams');
 const resolveDotPath = require('./lib/resolveDotPath');
+const { mergeRequestOptions, withRequestSignal, describeRequest } = require('./lib/requestSignal');
 
 /**
  * @class Connection
@@ -28,6 +29,22 @@ const resolveDotPath = require('./lib/resolveDotPath');
  * @this {Connection}
  * @param {APIEndpoint} apiEndpoint
  * @param {pryv.Service} [service] - eventually initialize Connection with a Service
+ *
+ * `options` (change them at any time):
+ * - `chunkSize` (1000): calls per HTTP request in `api()`
+ * - `timeoutMs` (0, none): cut every HTTP request of this connection (headers
+ *   and body) after this many milliseconds; it rejects with an error named
+ *   `TimeoutError`. Without it a server that never answers leaves the call
+ *   pending until the runtime gives up (300 s on Node).
+ * - `signal` (null): an `AbortSignal`; aborting it cancels every pending and
+ *   later request of this connection, which reject with the signal's reason.
+ * A connection created with a Service (`service.login()`, `connectFromKey()`,
+ * ...) starts with the service's `timeoutMs` and `signal`.
+ *
+ * Most methods also take a last `{ signal, timeoutMs }` argument for that call
+ * alone: its `timeoutMs` replaces the connection's (0 turns it off), and both
+ * signals apply. In `api()` the timeout applies to each HTTP request (each
+ * chunk of `chunkSize` calls).
  */
 class Connection {
   constructor (apiEndpoint, service) {
@@ -36,11 +53,19 @@ class Connection {
     this.endpoint = endpoint;
     this.options = {};
     this.options.chunkSize = 1000;
+    /** @type {number} */
+    this.options.timeoutMs = 0;
+    /** @type {AbortSignal|null} */
+    this.options.signal = null;
     this._deltaTime = { value: 0, weight: 0 };
     if (service && !(service instanceof Service)) {
       throw new Error('Invalid service param');
     }
     this._service = service;
+    if (service?.options != null) {
+      this.options.timeoutMs = service.options.timeoutMs ?? 0;
+      this.options.signal = /** @type {AbortSignal|null} */ (service.options.signal ?? null);
+    }
   }
 
   /**
@@ -50,7 +75,8 @@ class Connection {
    */
   get service () {
     if (this._service) return this._service;
-    this._service = new Service(this.endpoint + 'service/info');
+    // shares this connection's options: its timeoutMs and signal apply to the service's calls
+    this._service = new Service(this.endpoint + 'service/info', undefined, this.options);
     return this._service;
   }
 
@@ -82,15 +108,16 @@ class Connection {
    * cached value intact.
    *
    * @param {boolean} [forceRefresh=false] - bypass + refresh the cache
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    * @returns {Promise<AccessInfo>} Promise resolving to the access info
    * @throws {PryvError} If the server answers with an error (for example
    *   `invalid-access-token` for an unknown, expired or deleted token), as
    *   `apiOne()` does: the message names the method and the server's error id
    *   and message, the server's error is on `innerObject`.
    */
-  async accessInfo (forceRefresh = false) {
+  async accessInfo (forceRefresh = false, requestOptions) {
     if (!forceRefresh && this._accessInfoCache != null) return this._accessInfoCache;
-    const fresh = await this.get('access-info', null);
+    const fresh = await this.get('access-info', null, requestOptions);
     if (fresh.error) throw apiCallError('getAccessInfo', fresh.error);
     this._accessInfoCache = fresh;
     return fresh;
@@ -102,11 +129,12 @@ class Connection {
    * Default chunksize is 1000.
    * @param {Array.<MethodCall>} arrayOfAPICalls Array of Method Calls
    * @param {Function} [progress] Return percentage of progress (0 - 100);
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` (per HTTP request) for this call
    * @returns {Promise<Array>} Promise to Array of results matching each method call in order
    */
-  async api (arrayOfAPICalls, progress) {
+  async api (arrayOfAPICalls, progress, requestOptions) {
     function httpHandler (batchCall) {
-      return this.post('', batchCall);
+      return this.post('', batchCall, requestOptions);
     }
     return await this._chunkedBatchCall(
       arrayOfAPICalls,
@@ -120,14 +148,15 @@ class Connection {
    * @param {string} method - Method ID (e.g., 'events.get', 'streams.create')
    * @param {Object|Array} [params={}] - The params associated with this method
    * @param {string} [expectedKey] - If given, returns the value of this key or throws an error if not present
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    * @returns {Promise<Object>} Promise resolving to the API result or the value of expectedKey
    * @throws {Error} If .error is present in the response or expectedKey is missing.
    *   The message names the method and the server's error id and message; the full
    *   error (or result) is on `innerObject`. The call's params are never in the message:
    *   they can carry passwords and tokens, and error messages end up in logs and on screen.
    */
-  async apiOne (method, params = {}, expectedKey) {
-    const result = await this.api([{ method, params }]);
+  async apiOne (method, params = {}, expectedKey, requestOptions) {
+    const result = await this.api([{ method, params }], undefined, requestOptions);
     if (
       result[0] == null ||
       result[0].error ||
@@ -238,11 +267,12 @@ class Connection {
    * Post to API and return results
    * @param {string} path - API path
    * @param {(Array | Object)} data - Data to post
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    * @returns {Promise<Object|Object[]>} Promise to result.body
    */
-  async post (path, data) {
+  async post (path, data, requestOptions) {
     const now = getTimestamp();
-    const res = await this._postFetch(path, data);
+    const res = await this._postFetch(path, data, requestOptions);
     this._handleMeta(res.body, now);
     return res.body;
   }
@@ -252,10 +282,11 @@ class Connection {
    * Post object as JSON to API
    * @param {string} path - API path
    * @param {Array | Object} data - Data to post as JSON
+   * @param {RequestOptions} [requestOptions]
    * @returns {Promise<{response: Response, body: Object|Object[]}>} Promise to response and body
    */
-  async _postFetch (path, data) {
-    return this._postFetchRaw(path, JSON.stringify(data), 'application/json');
+  async _postFetch (path, data, requestOptions) {
+    return this._postFetchRaw(path, JSON.stringify(data), 'application/json', requestOptions);
   }
 
   /**
@@ -264,9 +295,10 @@ class Connection {
    * @param {string} path - API path
    * @param {any} data - Raw data to post
    * @param {string} [contentType] - Content-Type header (optional, allows fetch to set it for FormData)
+   * @param {RequestOptions} [requestOptions] - merged with this connection's options
    * @returns {Promise<{response: Response, body: Object|Object[]}>} Promise to response and body
    */
-  async _postFetchRaw (path, data, contentType) {
+  async _postFetchRaw (path, data, contentType, requestOptions) {
     const headers = {
       ...(await this._authHeaders('POST', this.endpoint + path)),
       Accept: 'application/json'
@@ -276,13 +308,27 @@ class Connection {
     if (contentType) {
       headers['Content-Type'] = contentType;
     }
-    const response = await fetch(this.endpoint + path, {
-      method: 'POST',
-      headers,
-      body: data
+    const url = this.endpoint + path;
+    return withRequestSignal(this._requestOptions(requestOptions), describeRequest('POST', url), async (signal) => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: data,
+        signal
+      });
+      const body = await response.json();
+      return { response, body };
     });
-    const body = await response.json();
-    return { response, body };
+  }
+
+  /**
+   * @private
+   * This connection's `timeoutMs` / `signal` merged with a call's own.
+   * @param {RequestOptions} [requestOptions]
+   * @returns {RequestOptions}
+   */
+  _requestOptions (requestOptions) {
+    return mergeRequestOptions(this.options, requestOptions);
   }
 
   /**
@@ -302,11 +348,12 @@ class Connection {
    * GET from API and return results
    * @param {string} path - API path
    * @param {Object} [queryParams] - Query parameters
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    * @returns {Promise<Object|Object[]>} Promise to result.body
    */
-  async get (path, queryParams) {
+  async get (path, queryParams, requestOptions) {
     const now = getTimestamp();
-    const res = await this._getFetchRaw(path, queryParams);
+    const res = await this._getFetchRaw(path, queryParams, requestOptions);
     this._handleMeta(res.body, now);
     return res.body;
   }
@@ -316,22 +363,25 @@ class Connection {
    * Raw GET from API
    * @param {string} path - API path
    * @param {Object} [queryParams={}] - Query parameters
+   * @param {RequestOptions} [requestOptions] - merged with this connection's options
    * @returns {Promise<{response: Response, body: Object|Object[]}>} Promise to response and body
    */
-  async _getFetchRaw (path, queryParams = {}) {
+  async _getFetchRaw (path, queryParams = {}, requestOptions) {
     path = path || '';
     let queryStr = '';
     if (queryParams && Object.keys(queryParams).length > 0) {
       queryStr = '?' + buildSearchParams(queryParams);
     }
-    const response = await fetch(this.endpoint + path + queryStr, {
-      headers: {
-        ...(await this._authHeaders('GET', this.endpoint + path)),
-        Accept: 'application/json'
-      }
+    const headers = {
+      ...(await this._authHeaders('GET', this.endpoint + path)),
+      Accept: 'application/json'
+    };
+    const url = this.endpoint + path;
+    return withRequestSignal(this._requestOptions(requestOptions), describeRequest('GET', url), async (signal) => {
+      const response = await fetch(url + queryStr, { headers, signal });
+      const body = await response.json();
+      return { response, body };
     });
-    const body = await response.json();
-    return { response, body };
   }
 
   /**
@@ -339,15 +389,16 @@ class Connection {
    * @param {string} eventId - The HF event ID
    * @param {string[]} fields - Array of field names for the series
    * @param {Array<Array<number|string>>} points - Array of data points, each point is an array of values
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    * @returns {Promise<HFSeriesAddResult>} Promise resolving to status response
    * @see https://api.pryv.com/reference/#add-hf-series-data-points
    */
-  async addPointsToHFEvent (eventId, fields, points) {
+  async addPointsToHFEvent (eventId, fields, points, requestOptions) {
     const res = await this.post('events/' + eventId + '/series', {
       format: 'flatJSON',
       fields,
       points
-    });
+    }, requestOptions);
     if (res.status !== 'ok') {
       throw new Error('Failed loading serie: ' + JSON.stringify(res.status));
     }
@@ -360,9 +411,11 @@ class Connection {
    * @param {Object} queryParams See `events.get` parameters
    * @param {Function} forEachEvent Function taking one event as parameter. Will be called for each event.
    *   May be async: the returned promise resolves once every callback's promise has settled, and rejects if one rejects.
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call; the timeout covers the
+   *   whole stream, so set one that fits the expected volume (or 0 to turn the connection's off for this call)
    * @returns {Promise<Object>} Promise to result.body transformed with `eventsCount: {count}` replacing `events: [...]`
    */
-  async getEventsStreamed (queryParams, forEachEvent) {
+  async getEventsStreamed (queryParams, forEachEvent, requestOptions) {
     // An async callback (e.g. one that decrypts each event) returns a promise:
     // wait until all of them have settled, so every event is handled when this
     // resolves, then reject with the first failure if any. Only a counter is
@@ -380,7 +433,7 @@ class Connection {
       }
     };
     const myParser = jsonParser(onEvent, queryParams.includeDeletions);
-    const res = await libGetEventStreamed(this, queryParams, myParser);
+    const res = await libGetEventStreamed(this, queryParams, myParser, this._requestOptions(requestOptions));
     const now = getTimestamp();
     if (inFlight > 0) await new Promise((resolve) => { onIdle = resolve; });
     if (firstError != null) throw firstError;
@@ -399,9 +452,10 @@ class Connection {
    * @param {string} path - dot-path into `content` (or `$` for the root value)
    * @param {Array<string|number|boolean>} values - values to look up (one Map entry max per value)
    * @param {Object} [baseQuery] - additional `events.get` params (e.g. `streams`, `types`, `fromTime`); passed through
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for each page request
    * @returns {Promise<Map<string|number|boolean, Object>>} value → latest matching event; values with no match are absent
    */
-  async getLatestByContent (path, values, baseQuery = {}) {
+  async getLatestByContent (path, values, baseQuery = {}, requestOptions) {
     const PAGE_LIMIT = 1000;
     const lookup = new Set(values);
     const found = new Map();
@@ -415,7 +469,7 @@ class Connection {
         skip,
         limit: PAGE_LIMIT
       });
-      const events = await this.apiOne('events.get', params, 'events');
+      const events = await this.apiOne('events.get', params, 'events', requestOptions);
       for (const event of events) {
         const value = resolveDotPath(event.content, path);
         if (lookup.has(value) && !found.has(value)) found.set(value, event);
@@ -431,8 +485,9 @@ class Connection {
    * NODE.jS ONLY
    * @param {PryvEvent} event
    * @param {string} filePath
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    */
-  async createEventWithFile (event, filePath) {
+  async createEventWithFile (event, filePath, requestOptions) {
     const fs = require('fs');
     const path = require('path');
 
@@ -449,7 +504,7 @@ class Connection {
     formData.append('event', JSON.stringify(event));
     formData.append('file', fileBlob, fileName);
 
-    return this._postEventFormData(formData);
+    return this._postEventFormData(formData, requestOptions);
   }
 
   /**
@@ -457,8 +512,9 @@ class Connection {
    * @param {Object} event
    * @param {Buffer|Blob} bufferData - Buffer for node, Blob for browser
    * @param {string} filename
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    */
-  async createEventWithFileFromBuffer (event, bufferData, filename) {
+  async createEventWithFileFromBuffer (event, bufferData, filename, requestOptions) {
     const mimeType = getMimeType(getExtname(filename));
     const fileBlob = bufferData instanceof Blob
       ? bufferData
@@ -467,7 +523,7 @@ class Connection {
 
     const formData = new FormData();
     formData.append('file', fileBlob, filename);
-    const body = await this.createEventWithFormData(event, formData);
+    const body = await this.createEventWithFormData(event, formData, requestOptions);
     return body;
   }
 
@@ -476,10 +532,11 @@ class Connection {
    * !! BROWSER ONLY
    * @param {PryvEvent} event
    * @param {FormData} formData https://developer.mozilla.org/en-US/docs/Web/API/FormData/FormData
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs` for this call
    */
-  async createEventWithFormData (event, formData) {
+  async createEventWithFormData (event, formData, requestOptions) {
     formData.append('event', JSON.stringify(event));
-    return this._postEventFormData(formData);
+    return this._postEventFormData(formData, requestOptions);
   }
 
   /**
@@ -488,11 +545,12 @@ class Connection {
    * response's `meta`, like every other API call. Shared by the three
    * attachment upload methods.
    * @param {FormData} formData - carries the `event` field and the file(s)
+   * @param {RequestOptions} [requestOptions]
    * @returns {Promise<Object>} the response body
    */
-  async _postEventFormData (formData) {
+  async _postEventFormData (formData, requestOptions) {
     const now = getTimestamp();
-    const { body } = await this._postFetchRaw('events', formData);
+    const { body } = await this._postFetchRaw('events', formData, undefined, requestOptions);
     this._handleMeta(body, now);
     return body;
   }

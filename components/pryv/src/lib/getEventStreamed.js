@@ -5,10 +5,11 @@
 /* global fetch */
 
 const buildSearchParams = require('./buildSearchParams');
+const { withRequestSignal, describeRequest } = require('./requestSignal');
 
 module.exports = getEventStreamed;
 
-async function getEventStreamed (conn, queryParam, parser) {
+async function getEventStreamed (conn, queryParam, parser, requestOptions) {
   /**
    * Holds Parser's settings
    */
@@ -47,17 +48,28 @@ async function getEventStreamed (conn, queryParam, parser) {
   // ------------   fetch ------------------- //
   const url = new URL(conn.endpoint + 'events');
   url.search = buildSearchParams(queryParam);
-  const fetchParams = { method: 'GET', headers: { Accept: 'application/json' } };
-  if (conn.token) fetchParams.headers.Authorization = conn.token;
+  // the connection's auth headers (a SignedConnection adds its DPoP proof);
+  // the proof's URL is the request URL without its query
+  const fetchParams = {
+    method: 'GET',
+    headers: { ...(await conn._authHeaders('GET', conn.endpoint + 'events')), Accept: 'application/json' }
+  };
+  if (!fetchParams.headers.Authorization) delete fetchParams.headers.Authorization;
 
-  const response = await fetch(url, fetchParams);
-  const reader = response.body.getReader();
-
-  while (true) {
-    const { done, value } = await reader.read();
-    parserSettings.ondata(new TextDecoder(parserSettings.encoding).decode(value));
-    if (done) { parserSettings.onend(); break; }
-  }
+  // the signal covers the response headers and the whole body stream
+  const response = await withRequestSignal(requestOptions, describeRequest('GET', url), async (signal) => {
+    const res = await fetch(url, { ...fetchParams, signal });
+    const reader = res.body.getReader();
+    // one decoder for the whole stream: a multi-byte character split between
+    // two chunks is decoded once both halves arrived
+    const decoder = new TextDecoder(parserSettings.encoding);
+    while (true) {
+      const { done, value } = await reader.read();
+      parserSettings.ondata(done ? decoder.decode() : decoder.decode(value, { stream: true }));
+      if (done) { parserSettings.onend(); break; }
+    }
+    return res;
+  });
 
   if (errResult) {
     throw new Error(errResult?.message + ' ' + errResult?.rawResponse);

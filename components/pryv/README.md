@@ -291,6 +291,32 @@ try {
 }
 ```
 
+#### Timeout and cancellation
+
+By default a request waits as long as the runtime lets it: a server that accepts the connection and never answers leaves the call pending (about 300 s on Node). Set a timeout or pass an `AbortSignal`, for the whole connection or for one call:
+
+```js
+// every request of this connection (and of its `connection.service`)
+connection.options.timeoutMs = 30000; // 0 (the default): no timeout
+connection.options.signal = appShutdown.signal; // null (the default): none
+
+// one call: a last `{ signal, timeoutMs }` argument
+const controller = new AbortController();
+const events = await connection.apiOne('events.get', { limit: 100 }, 'events', { signal: controller.signal, timeoutMs: 5000 });
+
+try {
+  await connection.accessInfo();
+} catch (e) {
+  if (e instanceof pryv.TimeoutError) { /* e.name === 'TimeoutError', e.timeoutMs */ }
+  else if (e.name === 'AbortError') { /* cancelled (or your own abort reason) */ }
+}
+```
+
+- The timeout covers the response headers and the body, so a body that stalls is cut too. In `api()` it applies to each HTTP request (each chunk of `options.chunkSize` calls); in `getEventsStreamed()` to the whole stream, so pick one that fits the volume, or pass `{ timeoutMs: 0 }` to turn the connection's off for that call.
+- A call's `timeoutMs` replaces the connection's (0 turns it off, null or absent keeps the connection's); the connection's and the call's signals both apply. A cancelled call rejects with the signal's reason (a `DOMException` named `AbortError` by default).
+- The last argument is taken by `api`, `apiOne`, `get`, `post`, `accessInfo`, `getEventsStreamed`, `getLatestByContent`, `addPointsToHFEvent` and the `createEventWith…` methods; the other methods use the connection's options.
+- A `pryv.Service` takes the same options as its third argument (`new pryv.Service(serviceInfoUrl, customizations, { timeoutMs })`, then `service.options`); they apply to service info, assets, sign-in, MFA, registration, access requests with their polling and the credential hand-off, and a connection the service creates (`login`, `connectFromKey`) starts with them. `pryv.SharedSecrets.retrieve(apiEndpoint, key, { timeoutMs, signal })` as well.
+
 
 ### Get events streamed
 

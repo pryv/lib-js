@@ -4,6 +4,41 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`pryv`: timeout and cancellation of HTTP requests** (issue 88). Every request used to call `fetch()` without a
+  signal, so a server that accepted the connection and never answered (or stalled the body) left the call pending
+  until the runtime gave up (300 s on Node) with no way to cancel it. Now:
+  - `connection.options.timeoutMs` (0, none, by default) and `connection.options.signal` (null by default) apply to
+    every request of the connection, and of the `pryv.Service` it creates (`connection.service.options` is the same
+    object);
+  - `api`, `apiOne`, `get`, `post`, `accessInfo`, `getEventsStreamed`, `getLatestByContent`, `addPointsToHFEvent` and
+    the `createEventWith…` methods take a last `{ signal, timeoutMs }` argument for that call: its `timeoutMs` replaces
+    the connection's (0 turns it off), both signals apply;
+  - `new pryv.Service(serviceInfoUrl, customizations, { timeoutMs, signal })` (then `service.options`) for service
+    info, assets, sign-in, MFA, registration, access requests with their polling and the credential hand-off, and
+    `pryv.SharedSecrets.retrieve(apiEndpoint, key, { timeoutMs, signal })`; a connection the service creates
+    (`login`, `connectFromKey`, `new Connection(endpoint, service)`) starts with the service's `timeoutMs` and `signal`;
+  - a call's `timeoutMs` of 0 turns the timeout off, null or absent keeps the connection's (or service's);
+  - a timeout or a cancellation of a credential hand-off redemption rejects as it is, not as
+    `credential-handoff-failed` (the one-time secret is not lost then);
+  - the timeout covers the headers and the body (in `api()` each HTTP request, in `getEventsStreamed()` the whole
+    stream) and rejects with the new `pryv.TimeoutError` (`name` `'TimeoutError'`, `timeoutMs`, the method and URL
+    without query or token in the message); a cancellation rejects with the signal's reason;
+  - `utils.fetchGet`, `fetchGetText` and `fetchPost` take the same options as a last argument; typings
+    (`RequestOptions`, `TimeoutError`) updated.
+
+  Nothing changes when no option is set.
+
+### Fixed
+
+- **`pryv`: `getEventsStreamed()` from a `SignedConnection` sent no DPoP proof.** The streamed read set the bearer
+  token itself instead of the connection's auth headers, so a DPoP-bound token was presented without its proof (and
+  under the wrong scheme) and the call was refused. It now uses the connection's auth headers like every other call.
+- **`pryv`: `getEventsStreamed()` could corrupt a multi-byte character split between two network chunks** (a new
+  decoder per chunk turned each half into a replacement character, e.g. in event contents or stream names). One
+  streaming decoder now covers the whole response.
+
 ### Security
 
 - Dev dependencies: root `overrides` pin `glob` to `^14.0.6` and `minimatch` (7.x to 11.0.9) to `^11.0.10`, closing the open dev-only advisories on `glob` and `minimatch` (test runner and lint tooling). No package change, nothing shipped is affected.
