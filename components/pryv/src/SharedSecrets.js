@@ -21,6 +21,8 @@
  * same code runs in the browser bundle and in Node.
  */
 
+const { withRequestSignal, describeRequest } = require('./lib/requestSignal');
+
 /** Reads `key` back into the pieces the API expects. */
 function parseKey (key) {
   if (typeof key !== 'string') return null;
@@ -129,6 +131,8 @@ async function create (connection, params) {
  * @param {Object} [options]
  * @param {string} [options.passphrase] for a `secret`-type signature
  * @param {string} [options.verifierSecret] for an `hmac-sha256` signature
+ * @param {AbortSignal|Array<AbortSignal>} [options.signal] cancels the request
+ * @param {number} [options.timeoutMs] cuts the request after this many milliseconds (`TimeoutError`)
  * @returns {Promise<{secret: *}>} on success. On refusal the API error carries
  *   the creator's `message` and optional `returnUrl` to show the end user.
  */
@@ -145,12 +149,19 @@ async function retrieve (apiEndpoint, key, options = {}) {
     };
   }
   const base = apiEndpoint.endsWith('/') ? apiEndpoint : apiEndpoint + '/';
-  const res = await fetch(base + 'shared-secrets/retrieve', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  const parsed = await res.json();
+  const url = base + 'shared-secrets/retrieve';
+  const { res, parsed } = await withRequestSignal(
+    { signal: options.signal, timeoutMs: options.timeoutMs },
+    describeRequest('POST', url),
+    async (signal) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal
+      });
+      return { res, parsed: await res.json() };
+    });
   if (!res.ok) {
     // The API error id and the creator's returnUrl ride on the Error so a
     // caller can tell WHY it was refused and where to send the user next.

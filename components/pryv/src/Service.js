@@ -40,9 +40,15 @@ const service = new pryv.Service(serviceInfoUrl, serviceCustomizations);
  *
  * @constructor
  * @param {string} serviceInfoUrl Url point to /service/info of a Pryv platform see: {@link https://api.pryv.com/reference/#service-info}
+ * @param {Object} [serviceCustomizations] overrides of service info properties
+ * @param {RequestOptions} [options] `timeoutMs` and / or `signal` for every HTTP request of this service (service
+ *   info, assets, sign-in, MFA, registration, access requests and their polling); kept as `service.options`, change
+ *   them at any time. A Service created by a Connection shares the connection's `options`.
  */
 class Service {
-  constructor (serviceInfoUrl, serviceCustomizations) {
+  constructor (serviceInfoUrl, serviceCustomizations, options) {
+    /** @type {RequestOptions} */
+    this.options = options || { timeoutMs: 0, signal: null };
     this._serviceInfo = null;
     this._assets = null;
     this._polling = false;
@@ -63,7 +69,7 @@ class Service {
     if (forceFetch || !this._serviceInfo) {
       let baseServiceInfo = {};
       if (this._serviceInfoUrl) {
-        const { body } = await utils.fetchGet(this._serviceInfoUrl);
+        const { body } = await utils.fetchGet(this._serviceInfoUrl, undefined, undefined, this.options);
         baseServiceInfo = body;
       }
       Object.assign(baseServiceInfo, this._pryvServiceCustomizations);
@@ -135,7 +141,7 @@ class Service {
         console.log('Warning: no assets for this service');
         return null;
       }
-      this._assets = await Assets.setup(serviceInfo.assets.definitions);
+      this._assets = await Assets.setup(serviceInfo.assets.definitions, this.options);
       return this._assets;
     }
   }
@@ -199,7 +205,8 @@ class Service {
     const { response, body } = await utils.fetchPost(
       apiEndpoint + 'auth/login',
       { username, password, appId },
-      headers
+      headers,
+      this.options
     );
 
     if (!response.ok) {
@@ -237,7 +244,7 @@ class Service {
     const url = await this.apiEndpointFor(userId) + 'mfa/challenge';
     const { response, body } = await utils.fetchPost(url, {}, {
       Authorization: mfaToken
-    });
+    }, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 
@@ -258,7 +265,7 @@ class Service {
     const url = await this.apiEndpointFor(userId) + 'mfa/verify';
     const { response, body } = await utils.fetchPost(url, { code }, {
       Authorization: mfaToken
-    });
+    }, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
     if (!body || !body.token) {
       throw new PryvError('mfa.verify did not return a token', body);
@@ -280,7 +287,7 @@ class Service {
   async userExists (userId) {
     const serviceInfo = await this.info();
     const url = serviceInfo.register + encodeURIComponent(userId) + '/server';
-    const { response, body } = await utils.fetchPost(url, {});
+    const { response, body } = await utils.fetchPost(url, {}, undefined, this.options);
     if (response.ok) return true;
     if (response.status === 404) return false;
     throw PryvError.fromApiResponse(response, body);
@@ -303,11 +310,11 @@ class Service {
   async userIdForEmail (email) {
     const serviceInfo = await this.info();
     const url = serviceInfo.register + encodeURIComponent(email) + '/uid';
-    let { response, body } = await utils.fetchGet(url);
+    let { response, body } = await utils.fetchGet(url, undefined, undefined, this.options);
     if (response.status === 307 && body && body.server) {
       const home = body.server.endsWith('/') ? body.server : body.server + '/';
       const homeUrl = home + 'reg/' + encodeURIComponent(email) + '/uid';
-      ({ response, body } = await utils.fetchGet(homeUrl));
+      ({ response, body } = await utils.fetchGet(homeUrl, undefined, undefined, this.options));
     }
     if (response.ok) return (body && (body.uid || body.username)) || null;
     if (response.status === 404) return null;
@@ -328,7 +335,7 @@ class Service {
   async availableHostings () {
     const serviceInfo = await this.info();
     const { response, body } = await utils.fetchGet(
-      serviceInfo.register + 'hostings'
+      serviceInfo.register + 'hostings', undefined, undefined, this.options
     );
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
     return body;
@@ -438,7 +445,7 @@ class Service {
         ...(opts.referer != null && { referer: opts.referer })
       };
     }
-    const { response, body } = await utils.fetchPost(url, payload);
+    const { response, body } = await utils.fetchPost(url, payload, undefined, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
     const apiEndpoint = await this.apiEndpointFor(opts.username);
     return { username: opts.username, apiEndpoint };
@@ -462,7 +469,7 @@ class Service {
     const { response, body } = await utils.fetchPost(url, {
       appId,
       username: userId
-    });
+    }, undefined, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 
@@ -530,7 +537,9 @@ class Service {
     const serviceInfo = await this.info();
     const { response, body } = await utils.fetchPost(
       serviceInfo.access,
-      authRequest
+      authRequest,
+      undefined,
+      this.options
     );
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
     if (!body || !body.key || !body.poll) {
@@ -597,7 +606,7 @@ class Service {
         pollUrl = serviceInfo.access + keyOrPollUrl;
       }
     }
-    const { response, body } = await utils.fetchGet(pollUrl);
+    const { response, body } = await utils.fetchGet(pollUrl, undefined, undefined, this.options);
     // 403 with status=REFUSED is the canonical "user declined" terminal
     // state — treat as a successful poll, not an error (matches the
     // behaviour of `Auth/AuthController.js`).
@@ -655,7 +664,7 @@ class Service {
       );
     }
     if (handoff.isHandoffBody(body)) {
-      const entry = await handoff.resolveHandoff(body, key);
+      const entry = await handoff.resolveHandoff(body, key, this.options);
       return new Connection(entry.apiEndpoint, this);
     }
     if (!body.apiEndpoint) {
@@ -689,7 +698,7 @@ class Service {
       newPassword,
       resetToken,
       appId
-    });
+    }, undefined, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 }

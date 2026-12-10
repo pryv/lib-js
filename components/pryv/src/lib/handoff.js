@@ -24,6 +24,7 @@
 const utils = require('../utils');
 const SharedSecrets = require('../SharedSecrets');
 const PryvError = require('./PryvError');
+const { TimeoutError } = require('./requestSignal');
 
 /** How long a redeemed credential stays cached (10 min, or until sign-out). */
 const TTL_MS = 10 * 60 * 1000;
@@ -77,13 +78,16 @@ function isHandoffBody (body) {
  * Redeem a hand-off poll body into a token-bearing apiEndpoint, caching the
  * result under `cacheKey`. Throws a `PryvError` (id `credential-handoff-failed`)
  * telling the caller to restart the auth request when the one-time secret is
- * gone (already redeemed, expired) or the retrieve fails.
+ * gone (already redeemed, expired) or the retrieve fails. A timeout or a
+ * cancellation (`requestOptions`) rejects as it is (`TimeoutError`, the
+ * signal's reason), not wrapped.
  *
  * @param {Object} pollBody an ACCEPTED body carrying `apiEndpoint` + `handoff.key`
  * @param {string} [cacheKey] the auth-flow poll key, so a repeat resolve reuses this
+ * @param {RequestOptions} [requestOptions] `timeoutMs` / `signal` of the retrieve
  * @returns {Promise<{ apiEndpoint: string, username: string, token: string }>}
  */
-async function resolveHandoff (pollBody, cacheKey) {
+async function resolveHandoff (pollBody, cacheKey, requestOptions) {
   const cached = cacheGet(cacheKey);
   if (cached != null) return cached;
   // De-duplicate concurrent redemptions of the same key (e.g. React
@@ -92,7 +96,7 @@ async function resolveHandoff (pollBody, cacheKey) {
   // already-consumed one-time secret.
   if (cacheKey != null && inflight.has(cacheKey)) return inflight.get(cacheKey);
 
-  const promise = doResolve(pollBody, cacheKey);
+  const promise = doResolve(pollBody, cacheKey, requestOptions);
   if (cacheKey == null) return promise;
   inflight.set(cacheKey, promise);
   try {
@@ -102,11 +106,17 @@ async function resolveHandoff (pollBody, cacheKey) {
   }
 }
 
-async function doResolve (pollBody, cacheKey) {
+async function doResolve (pollBody, cacheKey, requestOptions) {
   let result;
+  const signals = [requestOptions?.signal].flat().filter((s) => s != null);
   try {
-    result = await SharedSecrets.retrieve(pollBody.apiEndpoint, pollBody.handoff.key);
+    result = await SharedSecrets.retrieve(pollBody.apiEndpoint, pollBody.handoff.key, {
+      timeoutMs: requestOptions?.timeoutMs ?? undefined,
+      signal: signals.length > 0 ? /** @type {any} */ (signals) : undefined
+    });
   } catch (err) {
+    // a timeout or a cancellation is not a lost secret: let it through as is
+    if (err instanceof TimeoutError || signals.some((s) => s.aborted)) throw err;
     const pe = new PryvError(
       'Credential hand-off could not be retrieved (' +
         (err && (err.id || err.message)) + '); restart the auth request.',

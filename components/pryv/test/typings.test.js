@@ -63,4 +63,8 @@ describe('[TYPX] typings', function () {
   it('[TYP8] group settings: account.getGroupSettings / setGroupSettings answer and memberAttribution', function () {
     expect(compile('groupSettings.ts')).to.deep.equal([]);
   });
+
+  it('[TYP9] request timeout and cancellation: connection / call / service options, TimeoutError', function () {
+    expect(compile('requestOptions.ts')).to.deep.equal([]);
+  });
 });

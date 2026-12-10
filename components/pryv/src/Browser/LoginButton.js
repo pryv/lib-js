@@ -286,7 +286,7 @@ class LoginButton {
       authController._authFlowKey = key;
       let body;
       try {
-        ({ body } = await utils.fetchGet(pollUrl));
+        ({ body } = await utils.fetchGet(pollUrl, undefined, undefined, this.service?.options));
       } catch (e) {
         body = {
           status: AuthStates.ERROR,
@@ -317,7 +317,7 @@ class LoginButton {
       // credentials included), which existing redirect apps read.
       if (handoff.isHandoffBody(body)) {
         try {
-          const entry = await handoff.resolveHandoff(body, key);
+          const entry = await handoff.resolveHandoff(body, key, this.service?.options);
           body.apiEndpoint = entry.apiEndpoint;
           body.token = entry.token;
           body.username = entry.username;

@@ -18,6 +18,7 @@ const regexPath = /^(?:\/[A-Za-z0-9._~!$&'()*+,;=:%/-]*)?$/;
 // A username placed in an endpoint (Pryv usernames: letters, digits, `-`).
 const regexUsername = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const buildSearchParams = require('./lib/buildSearchParams');
+const { withRequestSignal, describeRequest } = require('./lib/requestSignal');
 
 /**
  * Utilities to access Pryv API.
@@ -30,30 +31,36 @@ const utils = module.exports = {
    * @param {string} url - URL to fetch
    * @param {Object} [queryParams={}] - Query parameters to append
    * @param {Object} [headers={}] - Additional headers
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs`
    * @returns {Promise<{response: Response, body: Object}>} Promise resolving to response and parsed body
    */
-  async fetchGet (url, queryParams = {}, headers = {}) {
+  async fetchGet (url, queryParams = {}, headers = {}, requestOptions) {
     let queryStr = '';
     if (queryParams && Object.keys(queryParams).length > 0) {
       queryStr = '?' + buildSearchParams(queryParams);
     }
     const myHeaders = Object.assign({ Accept: 'application/json' }, headers);
-    const response = await fetch(url + queryStr, { headers: myHeaders });
-    const body = await response.json();
-    return { response, body };
+    return withRequestSignal(requestOptions, describeRequest('GET', url), async (signal) => {
+      const response = await fetch(url + queryStr, { headers: myHeaders, signal });
+      const body = await response.json();
+      return { response, body };
+    });
   },
 
   /**
    * Perform a GET request and return text response
    * @param {string} url - URL to fetch
    * @param {Object} [headers={}] - Additional headers
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs`
    * @returns {Promise<{response: Response, text: string}>} Promise resolving to response and text body
    */
-  async fetchGetText (url, headers = {}) {
+  async fetchGetText (url, headers = {}, requestOptions) {
     const myHeaders = Object.assign({ Accept: 'text/html' }, headers);
-    const response = await fetch(url, { headers: myHeaders });
-    const text = await response.text();
-    return { response, text };
+    return withRequestSignal(requestOptions, describeRequest('GET', url), async (signal) => {
+      const response = await fetch(url, { headers: myHeaders, signal });
+      const text = await response.text();
+      return { response, text };
+    });
   },
 
   /**
@@ -61,20 +68,24 @@ const utils = module.exports = {
    * @param {string} url - URL to post to
    * @param {Object} [data] - Data to send as JSON
    * @param {Object} [headers={}] - Additional headers
+   * @param {RequestOptions} [requestOptions] - `signal` and / or `timeoutMs`
    * @returns {Promise<{response: Response, body: Object}>} Promise resolving to response and parsed body
    */
-  async fetchPost (url, data, headers = {}) {
+  async fetchPost (url, data, headers = {}, requestOptions) {
     const myHeaders = Object.assign({
       Accept: 'application/json',
       'Content-Type': 'application/json'
     }, headers);
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: myHeaders,
-      body: JSON.stringify(data)
+    return withRequestSignal(requestOptions, describeRequest('POST', url), async (signal) => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: myHeaders,
+        body: JSON.stringify(data),
+        signal
+      });
+      const body = await response.json();
+      return { response, body };
     });
-    const body = await response.json();
-    return { response, body };
   },
 
   /**
@@ -402,6 +413,14 @@ utils.extractTokenAndApiEndpoint = utils.extractTokenAndAPIEndpoint;
 utils.buildPryvApiEndpoint = utils.buildAPIEndpoint;
 
 // --------------- typedfs ------------------------------- //
+
+/**
+ * Timeout and cancellation of a request (see `Connection.options`).
+ * @typedef {Object} RequestOptions
+ * @property {AbortSignal|Array<AbortSignal>|null} [signal] - aborting it cancels the request
+ * @property {number|null} [timeoutMs] - cut the request (headers and body) after this many milliseconds; 0: no timeout;
+ *   null or absent: the default (the connection's or service's, else none)
+ */
 
 /**
  * An object with two properties: token & apiEndpoint

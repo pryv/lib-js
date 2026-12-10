@@ -18,8 +18,10 @@ class ServiceAssets {
    * Private => use ServiceAssets.setup()
    * @param {Object} assets The content of service/info.assets properties.
    * @param {string} assetsURL Url point to assets of the service of a Pryv platform
+   * @param {RequestOptions} [requestOptions] `timeoutMs` / `signal` of the owning service
    */
-  constructor (assets, assetsURL) {
+  constructor (assets, assetsURL, requestOptions) {
+    this._requestOptions = requestOptions;
     this._assets = assets;
     this._assetsURL = assetsURL;
   }
@@ -27,11 +29,12 @@ class ServiceAssets {
   /**
    * Load Assets definition from URL
    * @param {string} pryvServiceAssetsSourceUrl - URL to the assets definition JSON
+   * @param {RequestOptions} [requestOptions] - `timeoutMs` / `signal` for this and later asset requests
    * @returns {Promise<ServiceAssets>} Promise resolving to ServiceAssets instance
    */
-  static async setup (pryvServiceAssetsSourceUrl) {
-    const { body } = await utils.fetchGet(pryvServiceAssetsSourceUrl);
-    return new ServiceAssets(body, pryvServiceAssetsSourceUrl);
+  static async setup (pryvServiceAssetsSourceUrl, requestOptions) {
+    const { body } = await utils.fetchGet(pryvServiceAssetsSourceUrl, undefined, undefined, requestOptions);
+    return new ServiceAssets(body, pryvServiceAssetsSourceUrl, requestOptions);
   }
 
   /**
@@ -116,7 +119,7 @@ class ServiceAssets {
    * @returns {Promise<string>} Promise resolving to HTML string
    */
   async loginButtonGetHTML () {
-    const { text } = await utils.fetchGetText(this.relativeURL(this._assets['lib-js'].buttonSignIn.html));
+    const { text } = await utils.fetchGetText(this.relativeURL(this._assets['lib-js'].buttonSignIn.html), undefined, this._requestOptions);
     return text;
   }
 
@@ -125,7 +128,7 @@ class ServiceAssets {
    * @returns {Promise<Object.<string, string>>} Promise resolving to messages object
    */
   async loginButtonGetMessages () {
-    const { body } = await utils.fetchGet(this.relativeURL(this._assets['lib-js'].buttonSignIn.messages));
+    const { body } = await utils.fetchGet(this.relativeURL(this._assets['lib-js'].buttonSignIn.messages), undefined, undefined, this._requestOptions);
     return body;
   }
 }
