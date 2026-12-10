@@ -31,7 +31,7 @@ jobs:
 
     - name: Setup Dev Env
       run: |
-        npm install
+        npm ci
 
     - name: Run tests on all components
       run: |
