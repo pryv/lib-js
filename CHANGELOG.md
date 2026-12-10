@@ -42,6 +42,9 @@
 ### Security
 
 - Dev dependencies: root `overrides` pin `glob` to `^14.0.6` and `minimatch` (7.x to 11.0.9) to `^11.0.10`, closing the open dev-only advisories on `glob` and `minimatch` (test runner and lint tooling). No package change, nothing shipped is affected.
+  The `glob` pin is written per parent (`mocha`, `test-exclude`, `globby`): npm 10 (Node 22) did not apply the
+  version-range form to mocha's `glob` while it applied the `minimatch` one, and mocha then found no test file (CI red
+  from that change on). CI installs with `npm ci` (the lockfile as is). `npm audit`: 0.
 
 ## @pryv/cmc 3.29.0 - 2026-12-08
 
