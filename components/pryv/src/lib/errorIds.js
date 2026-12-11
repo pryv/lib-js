@@ -61,7 +61,15 @@ const ERRORS = Object.freeze({
 
   // Pre-auth lookups (returned by `/reg/:email/uid` and similar)
   UNKNOWN_USER: 'unknown-user',
-  UNKNOWN_EMAIL: 'unknown-email'
+  UNKNOWN_EMAIL: 'unknown-email',
+
+  // Access-request poll proof
+  /** A poll showed a verifier that does not match the request (HTTP 401). */
+  INVALID_POLL_VERIFIER: 'invalid-poll-verifier',
+  /** Raised by this library: an accepted request was polled without its verifier. */
+  POLL_VERIFIER_REQUIRED: 'poll-verifier-required',
+  /** The platform requires a poll challenge on every access request (HTTP 400). */
+  POLL_CHALLENGE_REQUIRED: 'poll-challenge-required'
 });
 
 module.exports = ERRORS;

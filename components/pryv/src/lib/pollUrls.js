@@ -23,7 +23,11 @@ const MAX_ENTRIES = 1000;
 /** How long an entry is kept: well beyond any auth request's lifetime. */
 const TTL_MS = 60 * 60 * 1000;
 
-/** key -> { pollUrl, expiresAt }, in insertion order */
+/**
+ * key -> { pollUrl, verifier, expiresAt }, in insertion order. `verifier`:
+ * the poll proof of the request (see `pollProof.js`), only when the core
+ * stored its challenge; kept in this process only, never written anywhere.
+ */
 const pollUrls = new Map();
 
 /** Drop expired entries (called on every remember). */
@@ -35,16 +39,31 @@ function sweep () {
 }
 
 /**
- * Remember the poll URL of an auth request (ignored unless both look valid).
+ * Remember the poll URL of an auth request, and its poll verifier when it has
+ * one (ignored unless key and URL look valid).
  * @param {string} key
  * @param {string} pollUrl
+ * @param {string} [verifier]
  */
-function remember (key, pollUrl) {
+function remember (key, pollUrl, verifier) {
   if (typeof key !== 'string' || key === '' || typeof pollUrl !== 'string' || !/^https?:\/\//.test(pollUrl)) return;
   sweep();
   pollUrls.delete(key);
-  pollUrls.set(key, { pollUrl, expiresAt: Date.now() + TTL_MS });
+  const entry = { pollUrl, expiresAt: Date.now() + TTL_MS };
+  if (typeof verifier === 'string' && verifier !== '') entry.verifier = verifier;
+  pollUrls.set(key, entry);
   while (pollUrls.size > MAX_ENTRIES) pollUrls.delete(pollUrls.keys().next().value);
+}
+
+/** The live entry of `key`, or null. */
+function entryOf (key) {
+  const entry = pollUrls.get(key);
+  if (entry == null) return null;
+  if (Date.now() > entry.expiresAt) {
+    pollUrls.delete(key);
+    return null;
+  }
+  return entry;
 }
 
 /**
@@ -54,13 +73,23 @@ function remember (key, pollUrl) {
  * @returns {string|null}
  */
 function lookup (key) {
-  const entry = pollUrls.get(key);
-  if (entry == null) return null;
-  if (Date.now() > entry.expiresAt) {
-    pollUrls.delete(key);
-    return null;
+  return entryOf(key)?.pollUrl ?? null;
+}
+
+/**
+ * The poll verifier of a request this process started, by its key or by its
+ * server-issued poll URL; null when unknown or when the request has none.
+ * @param {string} keyOrPollUrl
+ * @returns {string|null}
+ */
+function lookupVerifier (keyOrPollUrl) {
+  if (typeof keyOrPollUrl !== 'string') return null;
+  const byKey = entryOf(keyOrPollUrl);
+  if (byKey != null) return byKey.verifier ?? null;
+  for (const [key, entry] of pollUrls) {
+    if (entry.pollUrl === keyOrPollUrl) return entryOf(key)?.verifier ?? null;
   }
-  return entry.pollUrl;
+  return null;
 }
 
 /** Forget every entry. */
@@ -68,4 +97,4 @@ function clear () {
   pollUrls.clear();
 }
 
-module.exports = { remember, lookup, clear, MAX_ENTRIES, TTL_MS };
+module.exports = { remember, lookup, lookupVerifier, clear, MAX_ENTRIES, TTL_MS };

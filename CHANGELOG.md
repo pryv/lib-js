@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`pryv`: poll proof of access requests (RFC 7636 `S256`).** The key of an access request travels in the auth page
+  and return URLs, and used to be enough to collect the access it grants. The app now sends `pollChallenge` (the
+  SHA-256 of a random verifier it keeps) with the request; when the core echoes `pollChallengeMethod: 'S256'`, every
+  poll of that request shows the verifier in the `Pryv-Poll-Verifier` header, and the core delivers the token (or the
+  hand-off key) only to such a poll. The verifier is never in a URL, a state or the stored sign-in. A core without the
+  feature drops the field and answers without the echo: no header is sent and nothing changes.
+  - sign-in button and `AuthController` (popup and redirect): on by default, `authRequest.pollProof: 'none'` opts out
+    (never sent); across a redirect the verifier is kept with the pending request in `sessionStorage`;
+  - `Service.startAccessRequest(authRequest, { pollProof: true })`: opt in; the result then carries
+    `pollChallengeMethod` and `pollVerifier` when the core stored the challenge;
+  - `Service.pollAccessRequest(keyOrPollUrl, { pollVerifier })`, `Service.connectFromKey(key, { pollVerifier })` and
+    `pryv.connectFromKey(key, serviceInfoUrl, customizations, { pollVerifier })`: the verifier given, else the one kept
+    in this process for that request; an accepted request whose credentials were withheld throws a `PryvError`
+    `poll-verifier-required`, never a credential-less `ACCEPTED`;
+  - error ids `invalid-poll-verifier`, `poll-verifier-required`, `poll-challenge-required` in `pryv.ERRORS`; typings
+    (`AccessRequestPollOptions`, `features.accessRequestPollChallenge`, the new fields and options).
+
+  Behaviour change with the browser default: a page that hands `state.key` to another process (its backend) to call
+  `connectFromKey(key)` there gets `poll-verifier-required`; set `pollProof: 'none'` for that flow, or start the
+  request with `startAccessRequest(..., { pollProof: true })` and pass `pollVerifier` along.
+
 ## 3.24.0 - 2026-12-11
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.24.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`

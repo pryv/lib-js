@@ -67,4 +67,8 @@ describe('[TYPX] typings', function () {
   it('[TYP9] request timeout and cancellation: connection / call / service options, TimeoutError', function () {
     expect(compile('requestOptions.ts')).to.deep.equal([]);
   });
+
+  it('[TYPA] poll proof: pollProof setting, startAccessRequest option and envelope, pollVerifier options, service-info feature', function () {
+    expect(compile('pollProof.ts')).to.deep.equal([]);
+  });
 });

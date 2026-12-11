@@ -553,3 +553,125 @@ describe('[LBRB] LoginButton redirect return is bound to the flow this page star
     expectRefused(authController);
   });
 });
+
+/**
+ * [LBPP] Sign-in by redirection with a poll proof. The verifier lives only in
+ * the page: kept with the pending flow in sessionStorage across the redirect,
+ * shown in the `Pryv-Poll-Verifier` header of the return poll, never in a
+ * state, the stored sign-in (cookie) or a URL. Observed: the stored flow, the
+ * headers of the poll, the states, the cookie.
+ */
+describe('[LBPP] LoginButton redirect sign-in with a poll proof', function () {
+  const f = redirectReturnFixture();
+  const nodeCrypto = require('crypto');
+  const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const SERVICE_INFO = { access: 'https://reg.test.local/access/', api: 'https://{username}.test.local/', name: 'Test' };
+  const FLOW_PLATFORM = 'inline:' + SERVICE_INFO.access;
+  const corePoll = (key) => 'https://core-a.test.local/reg/access/' + key;
+  const accepted = (key) => ({ status: 'ACCEPTED', username: 'alice', token: 'tok-' + key, apiEndpoint: 'https://tok-' + key + '@alice.test.local/' });
+  const WITHHELD = { status: 'ACCEPTED', pollChallengeMethod: 'S256' };
+  let headers;
+
+  /** The mock core: the full ACCEPTED body only to a poll showing `VERIFIER`. */
+  function core (key) {
+    headers = [];
+    utils.fetchGet = async (url, query, h) => {
+      f.fetchCalls.push(url);
+      headers.push(h);
+      return { response: { ok: true, status: 200 }, body: h?.['Pryv-Poll-Verifier'] === VERIFIER ? accepted(key) : WITHHELD };
+    };
+  }
+
+  function seedProofFlow (cookieKey, key, verifier) {
+    const flow = { key, poll: corePoll(key), authUrl: 'https://ui.test.local/auth?key=' + key, platform: FLOW_PLATFORM };
+    if (verifier != null) flow.verifier = verifier;
+    global.window.sessionStorage.setItem(cookieKey + '-authflow', JSON.stringify(flow));
+  }
+
+  function button (appId, onStateChange) {
+    return new LoginButton({ onStateChange, authRequest: { requestingAppId: appId, requestedPermissions: [], returnURL: 'self#' } },
+      fakeService(SERVICE_INFO));
+  }
+
+  it('[LBP1] the redirect start keeps the verifier with the flow (sessionStorage), not in the URL nor the states', async () => {
+    f.setPage('http://localhost/app');
+    const posted = [];
+    const savedPost = utils.fetchPost;
+    utils.fetchPost = async (url, body) => {
+      posted.push(body);
+      return {
+        response: { ok: true, status: 201 },
+        body: { status: 'NEED_SIGNIN', key: 'kp1', poll: corePoll('kp1'), poll_rate_ms: 5, authUrl: 'https://ui.test.local/auth?key=kp1', pollChallengeMethod: 'S256' }
+      };
+    };
+    // the page's own poll loop: refused, so it ends
+    utils.fetchGet = async () => ({ response: { ok: false, status: 403 }, body: { status: 'REFUSED', reasonId: 'REFUSED_BY_USER' } });
+    const external = [];
+    const btn = button('lbp1-app', (s) => external.push(s));
+    await btn.init();
+    const navigated = [];
+    const savedLocation = Object.getOwnPropertyDescriptor(global, 'location');
+    Object.defineProperty(global, 'location', { value: { get href () { return navigated[navigated.length - 1]; }, set href (v) { navigated.push(v); } }, configurable: true, writable: true });
+    try {
+      await btn.auth.startAuthRequest();
+    } finally {
+      Object.defineProperty(global, 'location', savedLocation);
+      utils.fetchPost = savedPost;
+    }
+    const flow = storedFlow('pryv-libjs-lbp1-app');
+    expect(flow.key).to.equal('kp1');
+    expect(flow.verifier).to.match(/^[A-Za-z0-9_-]{43}$/);
+    expect(nodeCrypto.createHash('sha256').update(flow.verifier).digest('base64url')).to.equal(posted[0].pollChallenge);
+    expect(navigated).to.deep.equal(['https://ui.test.local/auth?key=kp1']);
+    expect(JSON.stringify(external)).to.not.contain(flow.verifier);
+    global.window.sessionStorage.removeItem('pryv-libjs-lbp1-app-authflow');
+  });
+
+  it('[LBP2] the return poll shows the verifier: signed in; the flow is consumed; cookie and states without it', async () => {
+    f.setPage('http://localhost/app?pryvKey=kp2');
+    seedProofFlow('pryv-libjs-lbp2-app', 'kp2', VERIFIER);
+    core('kp2');
+    const external = [];
+    const btn = button('lbp2-app', (s) => external.push(s));
+    await btn.init();
+    expect(btn.auth.state.status).to.equal('ACCEPTED');
+    expect(btn.auth.state.apiEndpoint).to.equal('https://tok-kp2@alice.test.local/');
+    expect(headers).to.deep.equal([{ 'Pryv-Poll-Verifier': VERIFIER }]);
+    expect(f.fetchCalls).to.deep.equal([corePoll('kp2')]);
+    expect(storedFlow('pryv-libjs-lbp2-app')).to.equal(null);
+    // an app's connectFromKey(key) on this page shows it too
+    expect(pollUrls.lookupVerifier('kp2')).to.equal(VERIFIER);
+    expect(JSON.stringify(external)).to.not.contain(VERIFIER);
+    expect(JSON.stringify(btn.auth.state)).to.not.contain(VERIFIER);
+    expect(JSON.stringify(btn.getAuthorizationData())).to.not.contain(VERIFIER);
+    expect(global.document.cookie).to.contain('pryv-libjs-lbp2-app');
+    expect(global.document.cookie).to.not.contain(VERIFIER);
+    expect(global.window.location.href).to.equal('http://localhost/app');
+    await btn.deleteAuthorizationData();
+  });
+
+  it('[LBP3] a flow without a verifier (older core, or started by an older version) polls without a header, as before', async () => {
+    f.setPage('http://localhost/app?pryvKey=kp3');
+    seedProofFlow(COOKIE_KEY, 'kp3', undefined);
+    headers = [];
+    utils.fetchGet = async (url, query, h) => { headers.push(h); return { response: { ok: true, status: 200 }, body: accepted('kp3') }; };
+    const authController = { platform: FLOW_PLATFORM, serviceInfo: SERVICE_INFO };
+    await LoginButton.prototype.finishAuthProcessAfterRedirection.call({ _cookieKey: COOKIE_KEY }, authController);
+    expect(headers).to.deep.equal([{}]);
+    expect(authController.state.status).to.equal('ACCEPTED');
+    expect(pollUrls.lookupVerifier('kp3')).to.equal(null);
+  });
+
+  it('[LBP4] credentials withheld on the return (verifier lost): ERROR poll-verifier-required, nothing stored', async () => {
+    f.setPage('http://localhost/app?pryvKey=kp4');
+    seedProofFlow('pryv-libjs-lbp4-app', 'kp4', undefined);
+    core('kp4');
+    const external = [];
+    const btn = button('lbp4-app', (s) => external.push(s.status));
+    await btn.init();
+    expect(btn.auth.state.status).to.equal('ERROR');
+    expect(btn.auth.state.error.id).to.equal('poll-verifier-required');
+    expect(external).to.not.include('ACCEPTED');
+    expect(btn.getAuthorizationData()).to.equal(undefined);
+  });
+});

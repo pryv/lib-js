@@ -8,8 +8,9 @@ const Messages = require('./LoginMessages');
 const ProfileStore = require('./ProfileStore');
 const handoff = require('../lib/handoff');
 const pollUrls = require('../lib/pollUrls');
+const pollProof = require('../lib/pollProof');
 const PryvError = require('../lib/PryvError');
-const { invalidAuthUrlError, refusedState, unreadableAnswerState } = require('./pollOutcome');
+const { invalidAuthUrlError, refusedState, unreadableAnswerState, verifierRequiredState } = require('./pollOutcome');
 const { missingPermissions, permissionsFingerprint } = require('./permissionsCoverage');
 
 /**
@@ -61,6 +62,12 @@ class AuthController {
     this._authFlowId = 0;
     /** @type {Object|null} signed-in state to return to if a switch does not complete */
     this._switchPrevious = null;
+    /**
+     * Poll verifier of the pending auth request, `{ key, verifier }`, or null.
+     * Kept out of `state`: the state goes to listeners and into the stored sign-in.
+     * @type {{ key: string, verifier: string }|null}
+     */
+    this._pollProof = null;
 
     function validateSettings (settings) {
       if (!settings) { throw new Error('settings cannot be null'); }
@@ -89,7 +96,25 @@ class AuthController {
       } else if (settings.authRequest.credentialHandoff == null) {
         settings.authRequest.credentialHandoff = 'shared-secret';
       }
+
+      // Poll proof: on by default (see startAuthRequest), `'none'` opts out.
+      // A setting of this library, never sent to the core.
+      const proof = settings.authRequest.pollProof;
+      if (proof != null && proof !== 'S256' && proof !== 'none') {
+        throw new Error('settings.authRequest.pollProof must be \'S256\' or \'none\', got: ' + JSON.stringify(proof));
+      }
     }
+  }
+
+  /**
+   * @internal The poll verifier of the pending auth request `key`, if it has one
+   * (the sign-in button keeps it with a redirect flow).
+   * @param {string} key
+   * @returns {string|undefined}
+   */
+  _pollVerifierOf (key) {
+    const proof = this._pollProof;
+    return proof != null && key != null && proof.key === key ? proof.verifier : undefined;
   }
 
   /**
@@ -500,16 +525,26 @@ class AuthController {
     cancelAuthFlow(this);
     const flowId = this._authFlowId;
     this._switchPrevious = previous ?? null;
+    /**
+     * The poll verifier of this request: set only when the core stored its
+     * challenge (it echoed the method). Never in `state` nor in a URL.
+     * @type {string|undefined}
+     */
+    let verifier;
     // @ts-ignore - postAccess uses .call(this) for context
     const requested = await postAccess.call(this);
     if (this._authFlowId !== flowId) return; // replaced while posting
+    // Before the state: a NEED_SIGNIN listener (the redirect sign-in) keeps
+    // the verifier with the flow it stores.
+    this._pollProof = verifier != null ? { key: requested?.key, verifier } : null;
+    // an app's later connectFromKey(key) then polls the core holding the
+    // request, with its verifier
+    pollUrls.remember(requested?.key, requested?.poll, verifier);
     this.state = requested;
     // Remember the polling key so listeners on the terminal AUTHORIZED
     // state can be handed `{ key, serviceInfo? }` (the polling response
     // itself doesn't echo `key` back).
     this._authFlowKey = this.state?.key;
-    // an app's later connectFromKey(key) then polls the core holding the request
-    pollUrls.remember(this.state?.key, this.state?.poll);
     // Kept to locate the account app when the service does not name it.
     if (this.state?.authUrl) this._authUrl = this.state.authUrl;
 
@@ -523,6 +558,16 @@ class AuthController {
         // A core refuses `actAsManagedOnly` with `actAs: 'deny'`, which a
         // switch back to the signed-in account sends.
         if (request.actAs === 'deny') delete request.actAsManagedOnly;
+        // Poll proof, on by default: only the challenge is sent; the verifier
+        // is kept for the polls when the core echoes the method (an older
+        // core drops the field, and is then polled as before, no header).
+        const proofOn = request.pollProof !== 'none';
+        delete request.pollProof;
+        const proof = proofOn ? await pollProof.createPollProof() : null;
+        if (proof != null) {
+          request.pollChallenge = proof.challenge;
+          delete request.pollChallengeMethod;
+        }
         const { response, body } = await utils.fetchPost(
           // @ts-ignore - this is bound via .call()
           this.serviceInfo.access,
@@ -541,6 +586,7 @@ class AuthController {
         if (authUrl != null && !utils.isHttpUrl(authUrl)) {
           throw invalidAuthUrlError();
         }
+        if (proof != null && pollProof.echoed(body)) verifier = proof.verifier;
         return body;
       } catch (e) {
         if (this._authFlowId !== flowId) throw e; // replaced while posting
@@ -562,7 +608,7 @@ class AuthController {
         return;
       }
       // @ts-ignore - this is bound via .call()
-      const pollResponse = await pollAccess(this.state?.poll, this.service?.options);
+      const pollResponse = await pollAccess(this.state?.poll, verifier, this.service?.options);
       // a newer request, a sign-out or a re-initialization replaced this one
       // @ts-ignore - this is bound via .call()
       if (this._authFlowId !== flowId) return;
@@ -580,6 +626,17 @@ class AuthController {
           });
         }, this.state?.poll_rate_ms);
       } else {
+        // Accepted, but the core withheld the credentials (the poll did not
+        // show the verifier): an error, never a credential-less AUTHORIZED.
+        if (pollProof.isWithheld(pollResponse)) {
+          // @ts-ignore - this is bound via .call()
+          const previous = this._switchPrevious;
+          // @ts-ignore - this is bound via .call()
+          this._switchPrevious = null;
+          if (previous != null) console.warn('pryv: account switch did not complete (poll verifier required); keeping the previous account');
+          this.state = previous ?? verifierRequiredState();
+          return;
+        }
         // Shared-secret delivery: the ACCEPTED body carries a one-time
         // `handoff` key, not the token. Redeem it once here (caching under the
         // poll key so a later connectFromKey reuses it) and rewrite the body to
@@ -636,10 +693,11 @@ class AuthController {
         this.state = pollResponse;
       }
 
-      async function pollAccess (pollUrl, requestOptions) {
+      async function pollAccess (pollUrl, pollVerifier, requestOptions) {
         try {
-          // a REFUSED answer (403) is handled by the caller like any other body
-          const { body } = await utils.fetchGet(pollUrl, undefined, undefined, requestOptions);
+          // a REFUSED answer (403) is handled by the caller like any other body;
+          // the verifier goes in a header (none for a request without proof)
+          const { body } = await utils.fetchGet(pollUrl, undefined, pollProof.verifierHeader(pollVerifier), requestOptions);
           // unknown or expired key, a server error body, no body: ERROR, as
           // the redirect path (never a state without a status)
           if (body?.status == null) return unreadableAnswerState(body);
@@ -884,6 +942,7 @@ function restorableState (state) {
 function cancelAuthFlow (authController) {
   authController._authFlowId = (authController._authFlowId || 0) + 1;
   authController._switchPrevious = null;
+  authController._pollProof = null;
 }
 
 // ------------------ ACTIONS  ----------- //

@@ -7,6 +7,7 @@ const PryvError = require('./lib/PryvError.js');
 const MfaRequiredError = require('./lib/MfaRequiredError.js');
 const handoff = require('./lib/handoff.js');
 const pollUrls = require('./lib/pollUrls.js');
+const pollProof = require('./lib/pollProof.js');
 // Connection is required at the end of this file to allow circular requires.
 const Assets = require('./ServiceAssets.js');
 
@@ -520,24 +521,44 @@ class Service {
    *   dropped (the request still succeeds).
    * @param {string|Object<string, string>} [authRequest.requesterDisplay.purpose] -
    *   one line of text, or texts by language code (1 to 140 characters each).
-   * @returns {Promise<{ key: string, authUrl: string, poll: string, pollRateMs: number, consent?: Object, cmcInvites?: Array<Object>, actAsManagedOnly?: true, requesterDisplay?: Object }>}
-   *   `consent`, `cmcInvites`, `actAsManagedOnly` and `requesterDisplay` are
-   *   echoed back only by a core that understood them, which is how you
-   *   detect support. `requesterDisplay` comes back in the form the core
-   *   stored (without `logoUri` when the logo host is not allowed), and is
-   *   absent when the platform does not show declared names.
+   * @param {string} [authRequest.pollChallenge] - your own poll challenge
+   *   (base64url SHA-256 of a verifier you keep, RFC 7636 S256), sent as
+   *   given; prefer `options.pollProof`.
+   * @param {Object} [options]
+   * @param {boolean} [options.pollProof=false] - true: this library creates a
+   *   poll proof (sends its challenge with the request). When the core stored
+   *   it, the envelope carries `pollVerifier`, and the accepted request's
+   *   credentials are delivered only to a poll that shows it
+   *   (`pollAccessRequest` / `connectFromKey` in this process find it by key;
+   *   another process passes it as `options.pollVerifier`).
+   * @returns {Promise<{ key: string, authUrl: string, poll: string, pollRateMs: number, consent?: Object, cmcInvites?: Array<Object>, actAsManagedOnly?: true, requesterDisplay?: Object, pollChallengeMethod?: 'S256', pollVerifier?: string }>}
+   *   `consent`, `cmcInvites`, `actAsManagedOnly`, `requesterDisplay` and
+   *   `pollChallengeMethod` are echoed back only by a core that understood
+   *   them, which is how you detect support. `requesterDisplay` comes back in
+   *   the form the core stored (without `logoUri` when the logo host is not
+   *   allowed), and is absent when the platform does not show declared names.
+   *   `pollVerifier`: with `options.pollProof`, when the core stored the challenge.
    * @throws {PryvError} on non-2xx
    */
-  async startAccessRequest (authRequest) {
+  async startAccessRequest (authRequest, options) {
     if (!authRequest || !authRequest.requestingAppId) {
       throw new PryvError(
         'startAccessRequest requires authRequest.requestingAppId'
       );
     }
     const serviceInfo = await this.info();
+    // `pollProof` is a setting of this library (the browser flows), never sent
+    /** @type {Object<string, any>} */
+    const request = Object.assign({}, authRequest);
+    delete request.pollProof;
+    // a caller that sends its own challenge keeps its verifier itself
+    const proof = options?.pollProof === true && request.pollChallenge == null
+      ? await pollProof.createPollProof()
+      : null;
+    if (proof != null) request.pollChallenge = proof.challenge;
     const { response, body } = await utils.fetchPost(
       serviceInfo.access,
-      authRequest,
+      request,
       undefined,
       this.options
     );
@@ -564,9 +585,16 @@ class Service {
     // Echoed in its stored form only by a core that stored it: absent from an
     // older core, or when the platform does not show declared names.
     if (body.requesterDisplay != null) envelope.requesterDisplay = body.requesterDisplay;
+    // Echoed only by a core that stored the poll challenge: the verifier is
+    // then required to collect the accepted request.
+    let verifier;
+    if (pollProof.echoed(body)) {
+      envelope.pollChallengeMethod = pollProof.METHOD;
+      if (proof != null) verifier = envelope.pollVerifier = proof.verifier;
+    }
     // polling by key (pollAccessRequest, connectFromKey) then reaches the
-    // core that holds the request
-    pollUrls.remember(envelope.key, envelope.poll);
+    // core that holds the request, with its verifier
+    pollUrls.remember(envelope.key, envelope.poll, verifier);
     return envelope;
   }
 
@@ -587,14 +615,27 @@ class Service {
    *     delivery). Prefer `connectFromKey`, which handles both shapes.
    *   - `'REFUSED'`     → user declined.
    *
+   * A request started with a poll proof (`startAccessRequest` with
+   * `options.pollProof`, or the sign-in button) is collected only with its
+   * verifier, sent in the `Pryv-Poll-Verifier` header: `options.pollVerifier`,
+   * else the one this process kept for that key or poll URL, else none.
+   *
    * @param {string} keyOrPollUrl
+   * @param {Object} [options]
+   * @param {string} [options.pollVerifier] - the poll verifier of the request
+   *   (`pollVerifier` of the `startAccessRequest` envelope), when another
+   *   process started it
    * @returns {Promise<Object>}
    * @throws {PryvError} on transport errors or non-2xx-and-not-403-REFUSED
+   *   (a wrong verifier: id `invalid-poll-verifier`); id
+   *   `poll-verifier-required` when the request is accepted but its
+   *   credentials were withheld because no verifier was shown
    */
-  async pollAccessRequest (keyOrPollUrl) {
+  async pollAccessRequest (keyOrPollUrl, options) {
     if (!keyOrPollUrl) {
       throw new PryvError('pollAccessRequest requires a key or poll URL');
     }
+    const verifier = options?.pollVerifier ?? pollUrls.lookupVerifier(keyOrPollUrl) ?? undefined;
     let pollUrl = keyOrPollUrl;
     if (!/^https?:\/\//.test(keyOrPollUrl)) {
       // the core-specific URL the server issued, when this process started
@@ -606,7 +647,7 @@ class Service {
         pollUrl = serviceInfo.access + keyOrPollUrl;
       }
     }
-    const { response, body } = await utils.fetchGet(pollUrl, undefined, undefined, this.options);
+    const { response, body } = await utils.fetchGet(pollUrl, undefined, pollProof.verifierHeader(verifier), this.options);
     // 403 with status=REFUSED is the canonical "user declined" terminal
     // state — treat as a successful poll, not an error (matches the
     // behaviour of `Auth/AuthController.js`).
@@ -614,6 +655,8 @@ class Service {
       return body;
     }
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
+    // accepted, but the credentials were withheld: no ACCEPTED body without them
+    if (pollProof.isWithheld(body)) throw pollProof.verifierRequiredError();
     return body;
   }
 
@@ -643,12 +686,20 @@ class Service {
    * the secret gone throws a `PryvError` (id `credential-handoff-failed`);
    * restart the auth request.
    *
+   * A request started with a poll proof is collected only with its verifier
+   * (see `pollAccessRequest`): the process that started it finds it by key;
+   * another process passes `options.pollVerifier`, or gets a `PryvError` with
+   * id `poll-verifier-required`.
+   *
    * @param {string} key - polling key from `startAccessRequest`
+   * @param {Object} [options]
+   * @param {string} [options.pollVerifier] - the poll verifier of the request
    * @returns {Promise<Connection>}
-   * @throws {PryvError} if the key is not ACCEPTED (NEED_SIGNIN, REFUSED, ERROR)
-   *   or the hand-off secret could not be retrieved
+   * @throws {PryvError} if the key is not ACCEPTED (NEED_SIGNIN, REFUSED, ERROR),
+   *   its credentials were withheld (`poll-verifier-required`) or the
+   *   hand-off secret could not be retrieved
    */
-  async connectFromKey (key) {
+  async connectFromKey (key, options) {
     if (!key) {
       throw new PryvError('connectFromKey requires a key');
     }
@@ -657,7 +708,7 @@ class Service {
     const cached = handoff.cacheGet(key);
     if (cached != null) return new Connection(cached.apiEndpoint, this);
 
-    const body = await this.pollAccessRequest(key);
+    const body = await this.pollAccessRequest(key, options);
     if (body.status !== 'ACCEPTED') {
       throw new PryvError(
         'connectFromKey: access is not ACCEPTED (status=' + body.status + ')'

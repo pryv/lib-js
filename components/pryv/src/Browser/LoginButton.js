@@ -6,9 +6,10 @@ const Cookies = require('./CookieUtils');
 const AuthStates = require('../Auth/AuthStates');
 const AuthController = require('../Auth/AuthController');
 const ProfileStore = require('../Auth/ProfileStore');
-const { invalidAuthUrlState, refusedState, unreadableAnswerState } = require('../Auth/pollOutcome');
+const { invalidAuthUrlState, refusedState, unreadableAnswerState, verifierRequiredState } = require('../Auth/pollOutcome');
 const Messages = require('../Auth/LoginMessages');
 const handoff = require('../lib/handoff');
+const pollProof = require('../lib/pollProof');
 const pollUrls = require('../lib/pollUrls');
 const utils = require('../utils');
 const { buildButton } = require('./buttonHtml');
@@ -81,7 +82,12 @@ class LoginButton {
           // Remember the request this page started: on the way back, only
           // its key is accepted and only its (server-issued) poll URL is
           // fetched (see finishAuthProcessAfterRedirection).
-          writeAuthFlow(this._cookieKey, { key: state.key, poll: state.poll, authUrl: loginUrl, platform: this.auth?.platform });
+          // The poll verifier of the request, when it has one, is kept with
+          // it (sessionStorage only: never in the state nor in a URL).
+          const flow = { key: state.key, poll: state.poll, authUrl: loginUrl, platform: this.auth?.platform };
+          const verifier = typeof this.auth?._pollVerifierOf === 'function' ? this.auth._pollVerifierOf(state.key) : undefined;
+          if (verifier != null) flow.verifier = verifier;
+          writeAuthFlow(this._cookieKey, flow);
           location.href = loginUrl;
           return;
         } else {
@@ -280,13 +286,15 @@ class LoginButton {
       }
       clearAuthFlow(this._cookieKey);
       const pollUrl = flow.poll;
+      // the poll verifier kept with the flow, when the request has one
+      const verifier = typeof flow.verifier === 'string' ? flow.verifier : undefined;
       // an app's connectFromKey(key) on this page then polls the same core
-      pollUrls.remember(key, pollUrl);
+      pollUrls.remember(key, pollUrl, verifier);
       // the flow of this sign-in: a sign-out clears its cached credential
       authController._authFlowKey = key;
       let body;
       try {
-        ({ body } = await utils.fetchGet(pollUrl, undefined, undefined, this.service?.options));
+        ({ body } = await utils.fetchGet(pollUrl, undefined, pollProof.verifierHeader(verifier), this.service?.options));
       } catch (e) {
         body = {
           status: AuthStates.ERROR,
@@ -309,6 +317,9 @@ class LoginButton {
       if (body?.status == null) {
         // unknown or expired key, or no answer the button can show
         body = unreadableAnswerState(body);
+      } else if (pollProof.isWithheld(body)) {
+        // accepted, but the credentials were withheld (no or lost verifier)
+        body = verifierRequiredState();
       }
       // Shared-secret delivery: the ACCEPTED body carries a one-time
       // `handoff` key, not the token. Redeem it exactly as the polling path

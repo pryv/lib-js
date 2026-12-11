@@ -486,6 +486,9 @@ declare module 'pryv' {
     readonly FORBIDDEN_TO_EDIT_NONEDITABLE_ACCOUNT_FIELDS: 'forbidden-to-edit-noneditable-account-fields';
     readonly UNKNOWN_USER: 'unknown-user';
     readonly UNKNOWN_EMAIL: 'unknown-email';
+    readonly INVALID_POLL_VERIFIER: 'invalid-poll-verifier';
+    readonly POLL_VERIFIER_REQUIRED: 'poll-verifier-required';
+    readonly POLL_CHALLENGE_REQUIRED: 'poll-challenge-required';
   };
 
   export type CreateUserOptions = {
@@ -1186,8 +1189,24 @@ declare module 'pryv' {
       delegation?: boolean;
       /** Account auto-deletion: what an account holder may schedule. */
       autoDeletion?: AutoDeletionFeature;
+      /**
+       * Access requests accept a poll challenge (`pollChallenge`); `required`:
+       * the platform refuses a request without one. Absent on an older core.
+       */
+      accessRequestPollChallenge?: { methods: Array<'S256'>; required: boolean };
       [key: string]: any;
     };
+  };
+
+  /** Options of a poll of an access request ({@link Service.pollAccessRequest}, {@link Service.connectFromKey}). */
+  export type AccessRequestPollOptions = {
+    /**
+     * The poll verifier of the request (`pollVerifier` of the
+     * {@link Service.startAccessRequest} envelope), sent in the
+     * `Pryv-Poll-Verifier` header. Default: the one this process kept for that
+     * request, if any.
+     */
+    pollVerifier?: string;
   };
 
   export type AssetsConfig = {
@@ -1256,7 +1275,14 @@ declare module 'pryv' {
     mfaChallenge(userId: string, mfaToken: string): Promise<void>;
     mfaVerify(userId: string, mfaToken: string, code: string): Promise<Connection>;
 
-    startAccessRequest(authRequest: AuthSettings['authRequest']): Promise<{
+    startAccessRequest(authRequest: AuthSettings['authRequest'], options?: {
+      /**
+       * `true`: create a poll proof (its challenge is sent with the request).
+       * When the core stored it, the envelope carries `pollVerifier`, and the
+       * accepted request is collected only with it. Default `false`.
+       */
+      pollProof?: boolean;
+    }): Promise<{
       key: string;
       authUrl: string;
       poll: string;
@@ -1277,21 +1303,32 @@ declare module 'pryv' {
        * platform does not show declared names.
        */
       requesterDisplay?: AuthRequesterDisplay;
+      /** Echoed only by a core that stored the poll challenge. */
+      pollChallengeMethod?: 'S256';
+      /**
+       * With `options.pollProof`, when the core stored the challenge: the
+       * verifier that collects the accepted request (keep it secret; pass it
+       * as `options.pollVerifier` from another process).
+       */
+      pollVerifier?: string;
     }>;
     /**
      * Poll an access request once, by its full poll URL (recommended) or its
      * `key`. A key started in this process polls the poll URL the server issued
      * for it (the core holding the request); an unknown key polls
      * `access + key`, which may miss the request on a multi-core platform.
+     * A request with a poll proof is collected only with its verifier
+     * (`options.pollVerifier`, else the one kept in this process); without it,
+     * an accepted request throws a {@link PryvError} `poll-verifier-required`.
      */
-    pollAccessRequest(keyOrPollUrl: string): Promise<any>;
+    pollAccessRequest(keyOrPollUrl: string, options?: AccessRequestPollOptions): Promise<any>;
     /**
      * Resolve an auth-flow polling `key` (from {@link Service.startAccessRequest})
      * into a working {@link Connection}. Polls the access request once (as
      * {@link Service.pollAccessRequest} does with a key); throws a
      * {@link PryvError} unless the access is `ACCEPTED`.
      */
-    connectFromKey(key: string): Promise<Connection>;
+    connectFromKey(key: string, options?: AccessRequestPollOptions): Promise<Connection>;
 
     static buildAPIEndpoint(
       serviceInfo: ServiceInfo,
@@ -1311,6 +1348,7 @@ declare module 'pryv' {
     key: string,
     serviceInfoUrl: string,
     serviceCustomizations?: serviceCustomizations,
+    options?: AccessRequestPollOptions,
   ): Promise<Connection>;
 
   export type AuthRequestedPermission = {
@@ -1492,6 +1530,8 @@ declare module 'pryv' {
       actAsManagedOnly?: true;
       /** Present only when the request carried `requesterDisplay` and the core stored it (stored form). */
       requesterDisplay?: AuthRequesterDisplay;
+      /** Present only when the core stored the request's poll challenge. */
+      pollChallengeMethod?: 'S256';
       requestingAppId: string;
       returnURL?: string | null;
       serviceInfo?: ServiceInfo;
@@ -1660,6 +1700,23 @@ declare module 'pryv' {
        * inline delivery). An older core ignores the field and delivers inline.
        */
       credentialHandoff?: 'shared-secret' | 'inline';
+      /**
+       * Poll proof of the sign-in button and `AuthController` (a setting of
+       * this library, never sent): `'S256'` (default) sends the SHA-256 of a
+       * random verifier kept in the page, and the core then delivers the
+       * granted access only to a poll that shows the verifier, not to whoever
+       * holds the request key. `'none'` opts out. An older core ignores the
+       * challenge and the flow is unchanged. Ignored by
+       * `Service.startAccessRequest` (opt in there with `options.pollProof`).
+       */
+      pollProof?: 'S256' | 'none';
+      /**
+       * Your own poll challenge (base64url SHA-256 of a verifier you keep),
+       * for `Service.startAccessRequest`; prefer its `options.pollProof`.
+       */
+      pollChallenge?: string;
+      /** Method of `pollChallenge`: only `'S256'` (the default). */
+      pollChallengeMethod?: 'S256';
       serviceInfo?: Partial<ServiceInfo>;
       /**
        * Whether the sign-in may grant the access for an account the user

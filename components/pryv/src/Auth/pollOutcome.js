@@ -3,6 +3,7 @@
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
 const AuthStates = require('./AuthStates');
+const pollProof = require('../lib/pollProof');
 
 /**
  * States built from the answer to an auth-request poll, shared by the popup
@@ -13,8 +14,20 @@ module.exports = {
   invalidAuthUrlError,
   invalidAuthUrlState,
   refusedState,
-  unreadableAnswerState
+  unreadableAnswerState,
+  verifierRequiredState
 };
+
+/**
+ * The ERROR state for an accepted request whose credentials the core withheld
+ * because the poll did not show the request's verifier (see `pollProof.isWithheld`):
+ * never an AUTHORIZED state without credentials.
+ * @returns {Object}
+ */
+function verifierRequiredState () {
+  const error = pollProof.verifierRequiredError();
+  return { status: AuthStates.ERROR, message: 'Poll verifier required', error };
+}
 
 /**
  * The REFUSED state for a refused auth request: the core's `reasonId`

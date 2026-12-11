@@ -48,10 +48,13 @@ module.exports = {
  * @param {string} key - polling key from `Service.startAccessRequest`
  * @param {string} serviceInfoUrl - URL of the platform's `/service/info`
  * @param {Object} [serviceCustomizations] - same shape as `new Service(url, customizations)`
+ * @param {Object} [options]
+ * @param {string} [options.pollVerifier] - the poll verifier of the request,
+ *   when another process started it (see `Service#connectFromKey`)
  * @returns {Promise<import('./Connection')>}
  */
-async function connectFromKey (key, serviceInfoUrl, serviceCustomizations) {
+async function connectFromKey (key, serviceInfoUrl, serviceCustomizations, options) {
   const service = new Service(serviceInfoUrl, serviceCustomizations);
   await service.info();
-  return service.connectFromKey(key);
+  return service.connectFromKey(key, options);
 }
