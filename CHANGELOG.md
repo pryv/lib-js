@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## 3.24.0 - 2026-12-11
+
+`pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.24.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`
+3.29.0 unchanged): `pryv` request timeout and cancellation, and two fixes of `getEventsStreamed()` (the DPoP proof of
+a `SignedConnection`, a character split between chunks). Additive, no change without the new options.
+
 ### Added
 
 - **`pryv`: timeout and cancellation of HTTP requests** (issue 88). Every request used to call `fetch()` without a
