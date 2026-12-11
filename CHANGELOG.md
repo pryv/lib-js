@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## 3.25.0 - 2026-12-11
+
+`pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.25.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`
+3.29.0 unchanged): `pryv` poll proof of access requests, on by default in the sign-in button and `AuthController`,
+opt-in in `Service.startAccessRequest`. Needs open-pryv.io 2.0.0-rc.106 or later on the core to take effect; an older
+core is used as before.
+
 ### Added
 
 - **`pryv`: poll proof of access requests (RFC 7636 `S256`).** The key of an access request travels in the auth page
