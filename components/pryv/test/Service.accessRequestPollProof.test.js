@@ -169,6 +169,25 @@ describe('[APPX] access-request poll proof', function () {
         Object.defineProperty(globalThis, 'crypto', desc);
       }
     });
+
+    it('[APP13] a digest that fails: no proof (the request goes without one), challengeOf still throws', async () => {
+      const subtle = globalThis.crypto.subtle;
+      subtle.digest = () => Promise.reject(new Error('digest unavailable'));
+      let proof, direct, env;
+      try {
+        proof = await pollProof.createPollProof();
+        direct = await rejection(pollProof.challengeOf(RFC_VERIFIER));
+        env = await (await service()).startAccessRequest(REQUEST, { pollProof: true });
+      } finally {
+        delete subtle.digest;
+      }
+      expect(proof).to.equal(null);
+      expect(direct.message).to.equal('digest unavailable');
+      expect(core.posts[0]).to.deep.equal(REQUEST);
+      expect(env).to.not.have.property('pollVerifier');
+      // restored
+      expect(await pollProof.challengeOf(RFC_VERIFIER)).to.equal(RFC_CHALLENGE);
+    });
   });
 
   describe('[APPS] Service.startAccessRequest / pollAccessRequest / connectFromKey', function () {
@@ -283,6 +302,30 @@ describe('[APPX] access-request poll proof', function () {
       const body = await s.pollAccessRequest(env.key, { pollVerifier: RFC_VERIFIER });
       expect(body.status).to.equal('NEED_SIGNIN');
       expect(core.polls[0].verifier).to.equal(RFC_VERIFIER);
+    });
+
+    it('[APP12] the verifier goes only to the server-issued poll URL: another URL carrying the key is refused, nothing sent', async () => {
+      resetCore({ acceptAfter: 0 });
+      const s = await service();
+      const env = await s.startAccessRequest(REQUEST, { pollProof: true });
+      // as read from a crafted return address: same key, another URL
+      const crafted = base + '/access/' + env.key + '?via=crafted';
+      for (const options of [undefined, { pollVerifier: env.pollVerifier }]) {
+        const e = await rejection(s.pollAccessRequest(crafted, options));
+        expect(e).to.be.instanceof(pryv.PryvError);
+        expect(e.id).to.equal(pryv.ERRORS.POLL_URL_MISMATCH);
+      }
+      expect(core.polls).to.have.length(0);
+      // the server-issued URL and the key still collect it, with the verifier
+      expect((await s.pollAccessRequest(env.poll)).token).to.equal('tok-' + env.key);
+      expect((await s.pollAccessRequest(env.key)).token).to.equal('tok-' + env.key);
+      expect(core.polls.map((p) => [p.url, p.verifier])).to.deep.equal([
+        ['/access/' + env.key, env.pollVerifier], ['/access/' + env.key, env.pollVerifier]
+      ]);
+      // no verifier in play (no proof): any URL is polled as before
+      const plain = await s.startAccessRequest(REQUEST);
+      expect((await s.pollAccessRequest(base + '/access/' + plain.key + '?via=other')).token).to.equal('tok-' + plain.key);
+      expect(core.polls[2].verifier).to.equal(undefined);
     });
   });
 
@@ -412,6 +455,29 @@ describe('[APPX] access-request poll proof', function () {
 
     it('[APC7] an invalid pollProof setting is refused', () => {
       expect(() => makeAuth({ pollProof: false })).to.throw('pollProof');
+    });
+
+    it('[APC8] an app-set pollChallenge is never posted (its verifier cannot be shown): the sign-in completes', async () => {
+      const own = { pollChallenge: RFC_CHALLENGE, pollChallengeMethod: 'S256' };
+      for (const setting of [{}, { pollProof: 'none' }]) {
+        resetCore({ acceptAfter: 0 });
+        const { auth } = makeAuth(Object.assign({}, own, setting));
+        await auth.startAuthRequest();
+        for (let i = 0; i < 100 && auth.state.status === AuthStates.NEED_SIGNIN; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(auth.state.status).to.equal(AuthStates.AUTHORIZED);
+        expect(core.posts[0].pollChallenge).to.not.equal(RFC_CHALLENGE);
+        expect(core.posts[0]).to.not.have.property('pollChallengeMethod');
+        if (setting.pollProof === 'none') {
+          expect(core.posts[0]).to.not.have.property('pollChallenge');
+          expect(core.polls[0].verifier).to.equal(undefined);
+        } else {
+          expect(core.posts[0].pollChallenge).to.equal(sha256b64url(shownVerifier()));
+        }
+        // the app's settings are left untouched
+        expect(auth.settings.authRequest.pollChallenge).to.equal(RFC_CHALLENGE);
+      }
     });
   });
 });

@@ -92,9 +92,34 @@ function lookupVerifier (keyOrPollUrl) {
   return null;
 }
 
+/**
+ * The request of this process a key or poll URL refers to: by its key, by
+ * its server-issued poll URL, or by any URL that carries one of the keys
+ * (a poll URL pointing elsewhere, such as one read from a return address);
+ * null when none.
+ * @param {string} keyOrPollUrl
+ * @returns {{ key: string, pollUrl: string, verifier?: string }|null}
+ */
+function find (keyOrPollUrl) {
+  if (typeof keyOrPollUrl !== 'string' || keyOrPollUrl === '') return null;
+  const byKey = entryOf(keyOrPollUrl);
+  if (byKey != null) return { key: keyOrPollUrl, pollUrl: byKey.pollUrl, verifier: byKey.verifier };
+  let carrier = null;
+  for (const [key, entry] of pollUrls) {
+    if (entry.pollUrl === keyOrPollUrl) {
+      carrier = key;
+      break;
+    }
+    if (carrier == null && keyOrPollUrl.includes(key)) carrier = key;
+  }
+  if (carrier == null) return null;
+  const entry = entryOf(carrier);
+  return entry == null ? null : { key: carrier, pollUrl: entry.pollUrl, verifier: entry.verifier };
+}
+
 /** Forget every entry. */
 function clear () {
   pollUrls.clear();
 }
 
-module.exports = { remember, lookup, lookupVerifier, clear, MAX_ENTRIES, TTL_MS };
+module.exports = { remember, lookup, lookupVerifier, find, clear, MAX_ENTRIES, TTL_MS };

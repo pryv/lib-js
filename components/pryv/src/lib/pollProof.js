@@ -60,14 +60,21 @@ async function challengeOf (verifier) {
 }
 
 /**
- * A fresh proof for one auth request, or null when Web Crypto is not available.
+ * A fresh proof for one auth request, or null when Web Crypto is not available
+ * or fails (never throws; `challengeOf` does, for direct callers).
  * @returns {Promise<{ verifier: string, challenge: string }|null>}
  */
 async function createPollProof () {
-  const c = webCrypto();
-  if (c == null) return null;
-  const verifier = base64url(c.getRandomValues(new Uint8Array(VERIFIER_BYTES)));
-  return { verifier, challenge: await challengeOf(verifier) };
+  // Any failure (a partial polyfill, a digest that rejects) means no proof:
+  // the request is then sent without one, as where Web Crypto is missing.
+  try {
+    const c = webCrypto();
+    if (c == null) return null;
+    const verifier = base64url(c.getRandomValues(new Uint8Array(VERIFIER_BYTES)));
+    return { verifier, challenge: await challengeOf(verifier) };
+  } catch (e) {
+    return null;
+  }
 }
 
 /**
@@ -106,4 +113,12 @@ function verifierRequiredError () {
   return e;
 }
 
-module.exports = { HEADER, METHOD, createPollProof, challengeOf, verifierHeader, echoed, isWithheld, verifierRequiredError };
+/** @returns {PryvError} id `poll-url-mismatch` */
+function pollUrlMismatchError () {
+  const e = new PryvError('This poll URL is not the one the server issued for this access request: the poll ' +
+    'verifier is sent only to that URL. Poll by the key, or by the `poll` URL the request returned.');
+  e.id = 'poll-url-mismatch';
+  return e;
+}
+
+module.exports = { HEADER, METHOD, createPollProof, challengeOf, verifierHeader, echoed, isWithheld, verifierRequiredError, pollUrlMismatchError };

@@ -19,8 +19,10 @@
   - `Service.pollAccessRequest(keyOrPollUrl, { pollVerifier })`, `Service.connectFromKey(key, { pollVerifier })` and
     `pryv.connectFromKey(key, serviceInfoUrl, customizations, { pollVerifier })`: the verifier given, else the one kept
     in this process for that request; an accepted request whose credentials were withheld throws a `PryvError`
-    `poll-verifier-required`, never a credential-less `ACCEPTED`;
-  - error ids `invalid-poll-verifier`, `poll-verifier-required`, `poll-challenge-required` in `pryv.ERRORS`; typings
+    `poll-verifier-required`, never a credential-less `ACCEPTED`; the verifier of a request started in this process
+    goes only to its server-issued poll URL (another URL carrying its key throws `poll-url-mismatch`);
+  - error ids `invalid-poll-verifier`, `poll-verifier-required`, `poll-url-mismatch`, `poll-challenge-required` in
+    `pryv.ERRORS`; typings
     (`AccessRequestPollOptions`, `features.accessRequestPollChallenge`, the new fields and options).
 
   Behaviour change with the browser default: a page that hands `state.key` to another process (its backend) to call

@@ -561,13 +561,14 @@ class AuthController {
         // Poll proof, on by default: only the challenge is sent; the verifier
         // is kept for the polls when the core echoes the method (an older
         // core drops the field, and is then polled as before, no header).
+        // An app-set challenge is never sent: this controller cannot receive
+        // its verifier, so the accepted request could never be collected.
         const proofOn = request.pollProof !== 'none';
         delete request.pollProof;
+        delete request.pollChallenge;
+        delete request.pollChallengeMethod;
         const proof = proofOn ? await pollProof.createPollProof() : null;
-        if (proof != null) {
-          request.pollChallenge = proof.challenge;
-          delete request.pollChallengeMethod;
-        }
+        if (proof != null) request.pollChallenge = proof.challenge;
         const { response, body } = await utils.fetchPost(
           // @ts-ignore - this is bound via .call()
           this.serviceInfo.access,

@@ -488,6 +488,7 @@ declare module 'pryv' {
     readonly UNKNOWN_EMAIL: 'unknown-email';
     readonly INVALID_POLL_VERIFIER: 'invalid-poll-verifier';
     readonly POLL_VERIFIER_REQUIRED: 'poll-verifier-required';
+    readonly POLL_URL_MISMATCH: 'poll-url-mismatch';
     readonly POLL_CHALLENGE_REQUIRED: 'poll-challenge-required';
   };
 
@@ -1204,7 +1205,10 @@ declare module 'pryv' {
      * The poll verifier of the request (`pollVerifier` of the
      * {@link Service.startAccessRequest} envelope), sent in the
      * `Pryv-Poll-Verifier` header. Default: the one this process kept for that
-     * request, if any.
+     * request, if any. Never combine it with a poll URL read from a return
+     * address (a crafted link can point it at another host, which would then
+     * receive the verifier): poll by the key, or by the `poll` URL kept from
+     * {@link Service.startAccessRequest}.
      */
     pollVerifier?: string;
   };
@@ -1320,6 +1324,10 @@ declare module 'pryv' {
      * A request with a poll proof is collected only with its verifier
      * (`options.pollVerifier`, else the one kept in this process); without it,
      * an accepted request throws a {@link PryvError} `poll-verifier-required`.
+     * For a request started in this process, the verifier is sent only to the
+     * poll URL the server issued: another URL that carries its key throws
+     * `poll-url-mismatch`. With an explicit `options.pollVerifier`, never pass
+     * a poll URL read from a return address.
      */
     pollAccessRequest(keyOrPollUrl: string, options?: AccessRequestPollOptions): Promise<any>;
     /**
@@ -1712,10 +1720,15 @@ declare module 'pryv' {
       pollProof?: 'S256' | 'none';
       /**
        * Your own poll challenge (base64url SHA-256 of a verifier you keep),
-       * for `Service.startAccessRequest`; prefer its `options.pollProof`.
+       * for `Service.startAccessRequest` only; prefer its `options.pollProof`.
+       * The sign-in button and `AuthController` never send it (they cannot
+       * receive your verifier): they send the challenge of their own proof.
        */
       pollChallenge?: string;
-      /** Method of `pollChallenge`: only `'S256'` (the default). */
+      /**
+       * Method of `pollChallenge`: only `'S256'` (the default). For
+       * `Service.startAccessRequest` only, like `pollChallenge`.
+       */
       pollChallengeMethod?: 'S256';
       serviceInfo?: Partial<ServiceInfo>;
       /**

@@ -68,6 +68,8 @@ const ERRORS = Object.freeze({
   INVALID_POLL_VERIFIER: 'invalid-poll-verifier',
   /** Raised by this library: an accepted request was polled without its verifier. */
   POLL_VERIFIER_REQUIRED: 'poll-verifier-required',
+  /** Raised by this library: a poll URL other than the server-issued one, with a verifier in play. */
+  POLL_URL_MISMATCH: 'poll-url-mismatch',
   /** The platform requires a poll challenge on every access request (HTTP 400). */
   POLL_CHALLENGE_REQUIRED: 'poll-challenge-required'
 });

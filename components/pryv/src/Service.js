@@ -619,29 +619,43 @@ class Service {
    * `options.pollProof`, or the sign-in button) is collected only with its
    * verifier, sent in the `Pryv-Poll-Verifier` header: `options.pollVerifier`,
    * else the one this process kept for that key or poll URL, else none.
+   * For a request this process started, the verifier goes only to the poll
+   * URL the server issued: another URL that carries its key throws
+   * `poll-url-mismatch`. Never combine `options.pollVerifier` with a poll URL
+   * read from a return address (a crafted link can point it at another host,
+   * which would receive the verifier): pass the key, or the `poll` URL kept
+   * from `startAccessRequest`.
    *
    * @param {string} keyOrPollUrl
    * @param {Object} [options]
    * @param {string} [options.pollVerifier] - the poll verifier of the request
    *   (`pollVerifier` of the `startAccessRequest` envelope), when another
-   *   process started it
+   *   process started it; never with a poll URL read from a return address
    * @returns {Promise<Object>}
    * @throws {PryvError} on transport errors or non-2xx-and-not-403-REFUSED
    *   (a wrong verifier: id `invalid-poll-verifier`); id
    *   `poll-verifier-required` when the request is accepted but its
-   *   credentials were withheld because no verifier was shown
+   *   credentials were withheld because no verifier was shown; id
+   *   `poll-url-mismatch` (nothing sent) as above
    */
   async pollAccessRequest (keyOrPollUrl, options) {
     if (!keyOrPollUrl) {
       throw new PryvError('pollAccessRequest requires a key or poll URL');
     }
-    const verifier = options?.pollVerifier ?? pollUrls.lookupVerifier(keyOrPollUrl) ?? undefined;
+    const isUrl = /^https?:\/\//.test(keyOrPollUrl);
+    // the request this process started, if any: its server-issued poll URL
+    // is the only place its verifier goes
+    const known = pollUrls.find(keyOrPollUrl);
+    const verifier = options?.pollVerifier ?? known?.verifier ?? undefined;
+    if (known != null && isUrl && keyOrPollUrl !== known.pollUrl && verifier != null) {
+      throw pollProof.pollUrlMismatchError();
+    }
     let pollUrl = keyOrPollUrl;
-    if (!/^https?:\/\//.test(keyOrPollUrl)) {
+    if (!isUrl) {
       // the core-specific URL the server issued, when this process started
       // the request; `access + key` may reach another core on a multi-core
       // platform
-      pollUrl = pollUrls.lookup(keyOrPollUrl);
+      pollUrl = known?.pollUrl ?? null;
       if (pollUrl == null) {
         const serviceInfo = await this.info();
         pollUrl = serviceInfo.access + keyOrPollUrl;
