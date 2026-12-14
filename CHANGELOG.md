@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`@pryv/socket.io` README: the `ws` override is no longer needed on a fresh install.** `engine.io-client` 6.6.9
+  allows a `ws` release fixed for GHSA-37g9-w4hg-h9qr, so a new install of `@pryv/socket.io` resolves a fixed `ws`
+  (`npm audit --omit=dev` clean). The README now says so and keeps the override only for applications whose lockfile
+  still holds an older `engine.io-client`.
+
 ## 3.25.0 - 2026-12-11
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.25.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`

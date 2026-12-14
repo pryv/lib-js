@@ -19,7 +19,7 @@ const pryv = require('pryv');
 require('@pryv/socket.io')(pryv);
 ```
 
-**Node.js applications:** `socket.io-client` reaches `ws` through `engine.io-client`, whose current releases pin a `ws` version affected by [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) (memory exhaustion). Until it moves, add an override to your application's `package.json` (browser builds use the native WebSocket and are not affected):
+**Node.js applications:** `socket.io-client` reaches `ws` through `engine.io-client`. From `engine.io-client` 6.6.9 it resolves a `ws` release fixed for [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) (memory exhaustion), so a fresh install needs nothing more. If your lockfile still holds an older `engine.io-client` (`npm ls ws` shows a `ws` below 8.23.0), run `npm update engine.io-client`, or add an override to your application's `package.json` (browser builds use the native WebSocket and are not affected):
 
 ```json
 "overrides": { "ws": "^8.23.0" }
