@@ -18,6 +18,7 @@ It is an **npm-workspaces monorepo** (every folder of `components/` is a workspa
 | `@pryv/cmc` | `components/pryv-cmc/` | Cross-account messaging & consent helpers (versioned independently) |
 | `@pryv/delegation` | `components/pryv-delegation/` | Account-delegation helpers (versioned independently) |
 | `@pryv/encryption` | `components/pryv-encryption/` | Client-side encryption and decryption of events |
+| `@pryv/aggregate` | `components/pryv-aggregate/` | Read-only events across several accounts in one time order (experimental, `private`: not published yet) |
 
 Browser bundles built from the same source are published to the `gh-pages` branch and served at `https://api.pryv.com/lib-js/pryv.js` (ES5), `pryv-es6.js`, plus add-on and combined bundles.
 

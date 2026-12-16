@@ -15,7 +15,8 @@
       "@pryv/socket.io": ["./components/pryv-socket.io/src"],
       "@pryv/monitor": ["./components/pryv-monitor/src"],
       "@pryv/cmc": ["./components/pryv-cmc/src"],
-      "@pryv/delegation": ["./components/pryv-delegation/src"]
+      "@pryv/delegation": ["./components/pryv-delegation/src"],
+      "@pryv/aggregate": ["./components/pryv-aggregate/src"]
     }
   },
   "files": [
@@ -24,6 +25,7 @@
     "components/pryv-socket.io/src/index.d.ts",
     "components/pryv-monitor/src/index.d.ts",
     "components/pryv-cmc/src/index.d.ts",
-    "components/pryv-delegation/src/index.d.ts"
+    "components/pryv-delegation/src/index.d.ts",
+    "components/pryv-aggregate/src/index.d.ts"
   ]
 }
