@@ -537,25 +537,26 @@ declare module 'pryv' {
     | { prefix: string }
   );
 
+  /** `events.get` parameters: all optional, as for the API. */
   export type EventQueryParams = {
-    fromTime: Timestamp;
-    toTime: Timestamp;
-    streams: string[];
-    tags: string[];
-    types: string[];
-    running: boolean;
-    sortAscending: boolean;
-    skip: number;
-    limit: number;
-    state: 'default' | 'trashed' | 'all';
-    modifiedSince: Timestamp;
-    includeDeletion: boolean;
-    content: ContentQueryCondition[];
-    clientData: ContentQueryCondition[];
+    fromTime?: Timestamp;
+    toTime?: Timestamp;
+    streams?: string[];
+    tags?: string[];
+    types?: string[];
+    running?: boolean;
+    sortAscending?: boolean;
+    skip?: number;
+    limit?: number;
+    state?: 'default' | 'trashed' | 'all';
+    modifiedSince?: Timestamp;
+    includeDeletions?: boolean;
+    content?: ContentQueryCondition[];
+    clientData?: ContentQueryCondition[];
   };
 
   export type EventQueryParamsStreamQuery = Omit<EventQueryParams, 'streams'> & {
-    streams: string[] | StreamsQuery;
+    streams?: string[] | StreamsQuery;
   };
 
   export type EditMetadata = 'created' | 'createdBy' | 'modified' | 'modifiedBy';

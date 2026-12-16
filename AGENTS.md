@@ -8,7 +8,7 @@ Welcome, agent. Fast orientation for this repo so you don't rediscover it the ha
 
 Agent-facing API documentation: <https://pryv.github.io/llms-full.txt> (dense single-page reference). Human docs: <https://pryv.github.io/>.
 
-It is an **npm-workspaces monorepo** publishing four packages:
+It is an **npm-workspaces monorepo** (every folder of `components/` is a workspace) publishing six packages:
 
 | Package | Folder | Purpose |
 |---|---|---|
@@ -16,6 +16,8 @@ It is an **npm-workspaces monorepo** publishing four packages:
 | `@pryv/socket.io` | `components/pryv-socket.io/` | Socket.IO transport add-on (live change notifications) |
 | `@pryv/monitor` | `components/pryv-monitor/` | Polling-based account-change monitor add-on |
 | `@pryv/cmc` | `components/pryv-cmc/` | Cross-account messaging & consent helpers (versioned independently) |
+| `@pryv/delegation` | `components/pryv-delegation/` | Account-delegation helpers (versioned independently) |
+| `@pryv/encryption` | `components/pryv-encryption/` | Client-side encryption and decryption of events |
 
 Browser bundles built from the same source are published to the `gh-pages` branch and served at `https://api.pryv.com/lib-js/pryv.js` (ES5), `pryv-es6.js`, plus add-on and combined bundles.
 
@@ -78,7 +80,7 @@ Conventions:
 
 ## Where to file issues / PRs
 
-- Bugs + feature requests: [`pryv/open-pryv.io` GitHub Issues](https://github.com/pryv/open-pryv.io/issues) — single tracker for the Pryv developer experience (server, this library, docs); maintainers route internally. PRs here against `master`.
+- Bugs + feature requests for this library and its add-ons: [`pryv/lib-js` GitHub Issues](https://github.com/pryv/lib-js/issues). Server-side issues go to [`pryv/open-pryv.io`](https://github.com/pryv/open-pryv.io/issues). PRs here against `master`.
 
 ## When in doubt
 

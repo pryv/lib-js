@@ -6,6 +6,7 @@ const utils = require('./utils.js');
 const jsonParser = require('./lib/json-parser');
 const libGetEventStreamed = require('./lib/getEventStreamed');
 const PryvError = require('./lib/PryvError');
+const ERRORS = require('./lib/errorIds');
 const StaleAccessIdError = require('./lib/StaleAccessIdError');
 const buildSearchParams = require('./lib/buildSearchParams');
 const resolveDotPath = require('./lib/resolveDotPath');
@@ -273,6 +274,7 @@ class Connection {
   async post (path, data, requestOptions) {
     const now = getTimestamp();
     const res = await this._postFetch(path, data, requestOptions);
+    throwIfWrongCore(res);
     this._handleMeta(res.body, now);
     return res.body;
   }
@@ -354,6 +356,7 @@ class Connection {
   async get (path, queryParams, requestOptions) {
     const now = getTimestamp();
     const res = await this._getFetchRaw(path, queryParams, requestOptions);
+    throwIfWrongCore(res);
     this._handleMeta(res.body, now);
     return res.body;
   }
@@ -634,6 +637,19 @@ module.exports = Connection;
 
 function getTimestamp () {
   return Date.now() / 1000;
+}
+
+/**
+ * A core that does not hold the account answers `421` `wrong-core` (with the
+ * home core's `coreUrl` when it knows it) and no `meta`: throw it as a
+ * `PryvError` (`id`, `status`, `response.body.error.coreUrl`) rather than as a
+ * missing `meta`. Not followed: re-homing is `Service.apiEndpointFor()`'s job.
+ * @param {{ response: Response, body: any }} res
+ */
+function throwIfWrongCore (res) {
+  if (res.response?.status === 421 && res.body?.error?.id === ERRORS.WRONG_CORE) {
+    throw PryvError.fromApiResponse(res.response, res.body);
+  }
 }
 
 /**

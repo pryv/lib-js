@@ -23,6 +23,16 @@
     `serviceCustomizations` override `api` but not `register`.
   - New error id `pryv.ERRORS.WRONG_CORE` (`'wrong-core'`).
   - Platforms with the username in the host name (`https://{username}.<domain>/`) are unchanged: no lookup, no retry.
+- **`pryv`: a `Connection` on the wrong core gets a `wrong-core` error.** A core that does not hold the account answers
+  `421` `wrong-core` without `meta`; `Connection.get()`, `post()`, `api()` and `apiOne()` rejected with a plain
+  `Error('Cannot find .meta in response.')`. They now reject with a `PryvError` whose `id` is `'wrong-core'`
+  (`pryv.ERRORS.WRONG_CORE`) and `status` is `421`, the answer (with `coreUrl` when the core gave one) on
+  `error.response.body`. Nothing is retried: build the connection with `Service.apiEndpointFor()` to reach the home
+  core. Other answers are unchanged.
+- **`pryv` typings: `events.get` parameters.** `EventQueryParams` declared `includeDeletion` (the API parameter is
+  `includeDeletions`) and made every parameter required; all are now optional, as for the API.
+- **`@pryv/monitor`: no console output at load.** Loading the add-on printed `Pryv version …` with `console.log`.
+- **`pryv` README: the `TEST_PRYVLIB_DNSLESS_URL` example missed its closing quote.**
 - **`@pryv/monitor` README: listener names and arguments.** The deletion listener is `eventDelete` (not
   `eventDeleted`), and the `streams` listener receives the array of root streams (not a `{ streams }` object), as the
   code always did.

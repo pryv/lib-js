@@ -12,8 +12,6 @@ Monitor.Changes = Changes;
  * @param {pryv} pryv `pryv` library @see https://github.com/pryv/lib-js
  */
 module.exports = function (pryv) {
-  console.log('Pryv version', pryv.version);
-  // check version here
   if (pryv.Monitor) {
     return; // already loaded
   }

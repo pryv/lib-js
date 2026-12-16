@@ -911,7 +911,7 @@ TEST_PRYVLIB_SERVICEINFO_URL="https://reg.${DOMAIN}/service/info" just test all
 To run the tests against _in-development_ API server components (e.g. open-source or Entreprise), set `TEST_PRYVLIB_DNSLESS_URL`; for example:
 
 ```bash
-TEST_PRYVLIB_DNSLESS_URL="http://l.backloop.dev:3000/ just test all
+TEST_PRYVLIB_DNSLESS_URL="http://l.backloop.dev:3000/" just test all
 ```
 
 #### Browser

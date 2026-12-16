@@ -71,4 +71,8 @@ describe('[TYPX] typings', function () {
   it('[TYPA] poll proof: pollProof setting, startAccessRequest option and envelope, pollVerifier options, service-info feature', function () {
     expect(compile('pollProof.ts')).to.deep.equal([]);
   });
+
+  it('[TYPB] events.get params: every field optional, includeDeletions spelled as the API does', function () {
+    expect(compile('eventQueryParams.ts')).to.deep.equal([]);
+  });
 });
