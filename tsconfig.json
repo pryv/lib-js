@@ -17,7 +17,8 @@
     "paths": {
       "pryv": ["./components/pryv/src"],
       "@pryv/socket.io": ["./components/pryv-socket.io/src"],
-      "@pryv/monitor": ["./components/pryv-monitor/src"]
+      "@pryv/monitor": ["./components/pryv-monitor/src"],
+      "@pryv/aggregate": ["./components/pryv-aggregate/src"]
     }
   },
   "include": [

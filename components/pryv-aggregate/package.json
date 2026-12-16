@@ -1,0 +1,32 @@
+{
+  "name": "@pryv/aggregate",
+  "version": "3.25.0",
+  "private": true,
+  "description": "Read events from several Pryv.io accounts as one time-ordered list (experimental)",
+  "keywords": [
+    "Pryv",
+    "Pryv.io",
+    "Aggregation"
+  ],
+  "homepage": "https://github.com/pryv/lib-js/tree/master/components/pryv-aggregate#readme",
+  "bugs": {
+    "url": "https://github.com/pryv/lib-js/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/pryv/lib-js.git"
+  },
+  "license": "BSD-3-Clause",
+  "author": "Pryv <info@pryv.com> (https://pryv.com)",
+  "main": "src/index.js",
+  "files": [
+    "src"
+  ],
+  "types": "src/index.d.ts",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "peerDependencies": {
+    "pryv": "^3.25.0"
+  }
+}

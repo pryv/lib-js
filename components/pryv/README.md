@@ -59,6 +59,7 @@ Other distributions available:
 - Monitor: [NPM package](https://www.npmjs.com/package/@pryv/monitor), [README](https://github.com/pryv/lib-js/tree/master/components/pryv-monitor#readme)
 - CMC (Cross-account Messaging & Consent) client helpers: [NPM package](https://www.npmjs.com/package/@pryv/cmc), [README](https://github.com/pryv/lib-js/tree/master/components/pryv-cmc#readme)
 - Encryption (client-side event encryption/decryption): [README](https://github.com/pryv/lib-js/tree/master/components/pryv-encryption#readme)
+- Aggregate (experimental: events of several accounts as one time-ordered list): [README](https://github.com/pryv/lib-js/tree/master/components/pryv-aggregate#readme)
 
 
 ### Quick example
@@ -877,6 +878,7 @@ The project is structured as a monorepo with components (a.k.a. workspaces in NP
 - `pryv-monitor`: Monitor add-on
 - `pryv-cmc`: CMC (Cross-account Messaging & Consent) client helpers
 - `pryv-encryption`: client-side event encryption/decryption add-on
+- `pryv-aggregate`: read-only aggregation of events across accounts (experimental)
 
 
 
