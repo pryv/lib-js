@@ -62,6 +62,19 @@ function location (u) {
 }
 
 /**
+ * Whether `coreUrl` keeps the template's protection: under an `https:`
+ * template only an `https:` core is accepted (never a downgrade to clear
+ * text); under an `http:` template (a LAN, tests) either scheme.
+ * @param {string} apiTemplate
+ * @param {URL|null} coreUrl
+ * @returns {boolean}
+ */
+function keepsScheme (apiTemplate, coreUrl) {
+  if (coreUrl == null) return false;
+  return !/^https:/i.test(apiTemplate) || coreUrl.protocol === 'https:';
+}
+
+/**
  * Whether two URLs name the same place (scheme, host, port, path; trailing
  * slashes and letter case of the host ignored).
  * @param {URL|null} a
@@ -99,6 +112,9 @@ function endpointOn (apiTemplate, coreUrl, username) {
  * core when it is ANOTHER core than the template's, else null (the template
  * is right). A single core answers the account's own endpoint (its last path
  * segment is the username): the template stays, whatever the server built.
+ * (A multi-core core whose own url ends with a segment equal to the username
+ * is taken for that form: the template is used, and a 421 answer from it is
+ * then retried on the core the register confirms, at the cost of one request.)
  * @param {string} apiTemplate - a path-style `service.api`
  * @param {string} username
  * @param {unknown} answeredUrl - `body.core.url` of the answer
@@ -113,4 +129,4 @@ function otherHomeCore (apiTemplate, username, answeredUrl) {
   return u;
 }
 
-module.exports = { isPathStyle, httpUrl, sameLocation, endpointOn, otherHomeCore };
+module.exports = { isPathStyle, httpUrl, keepsScheme, sameLocation, endpointOn, otherHomeCore };

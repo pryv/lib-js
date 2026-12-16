@@ -169,7 +169,12 @@ class Service {
    * register (`GET <register>cores?username=`) and the endpoint is built on
    * it. When the register does not answer it (unknown account, older
    * platform, network), the endpoint is built from the template, as on a
-   * platform with the username in the host name.
+   * platform with the username in the host name. An `http:` core under an
+   * `https:` template is never used. The register named by the service info
+   * thus decides which core receives the credentials. The home core is kept
+   * for the life of the `Service`: an account moved to another core since is
+   * found again only by the calls that retry a `421` (`login`, MFA, password
+   * reset), or with a new `Service`.
    * @param {string} username - The username
    * @param {string} [token] - Optional authorization token
    * @returns {Promise<APIEndpoint>} Promise resolving to the API endpoint URL
@@ -194,12 +199,16 @@ class Service {
   async _homeEndpoint (serviceInfo, username) {
     const known = this._homeEndpoints.get(username);
     if (known != null) return known;
-    let endpoint = Service.buildAPIEndpoint(serviceInfo, username);
+    const templated = Service.buildAPIEndpoint(serviceInfo, username);
     const answer = await this._registeredCore(serviceInfo, username);
-    if (answer.answered) {
-      if (answer.coreUrl != null) endpoint = homeCore.endpointOn(serviceInfo.api, answer.coreUrl, username);
-      this._homeEndpoints.set(username, endpoint);
+    if (!answer.answered) return templated;
+    let endpoint = templated;
+    if (answer.coreUrl != null) {
+      // an http core under an https template is not followed (no downgrade)
+      if (!homeCore.keepsScheme(serviceInfo.api, answer.coreUrl)) return templated;
+      endpoint = utils.buildAPIEndpoint({ endpoint: homeCore.endpointOn(serviceInfo.api, answer.coreUrl, username) });
     }
+    this._homeEndpoints.set(username, endpoint);
     return endpoint;
   }
 
@@ -264,7 +273,8 @@ class Service {
   /**
    * @private
    * The endpoint to retry a `421` `wrong-core` answer on, or null. The
-   * answer's `coreUrl` must be an absolute http(s) URL, and the register
+   * answer's `coreUrl` must be an absolute http(s) URL (`https:` under an
+   * `https:` template), and the register
    * (asked again, not from cache) must name the same core as the account's
    * home: the register is the platform's own, declared in its service info,
    * which is what the first request was trusted on.
@@ -278,10 +288,10 @@ class Service {
     const error = body && body.error;
     if (error == null || error.id !== 'wrong-core') return null;
     const coreUrl = homeCore.httpUrl(error.coreUrl);
-    if (coreUrl == null) return null;
+    if (!homeCore.keepsScheme(serviceInfo.api, coreUrl)) return null;
     const answer = await this._registeredCore(serviceInfo, username);
     if (!answer.answered || !homeCore.sameLocation(answer.url, coreUrl)) return null;
-    const endpoint = homeCore.endpointOn(serviceInfo.api, coreUrl, username);
+    const endpoint = utils.buildAPIEndpoint({ endpoint: homeCore.endpointOn(serviceInfo.api, coreUrl, username) });
     if (homeCore.sameLocation(homeCore.httpUrl(endpoint), homeCore.httpUrl(triedEndpoint))) return null;
     this._homeEndpoints.set(username, endpoint);
     return endpoint;
@@ -571,6 +581,8 @@ class Service {
     }
     const { response, body } = await utils.fetchPost(url, payload, undefined, this.options);
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
+    // a home core looked up before the account existed is not reused
+    this._homeEndpoints.delete(opts.username);
     const apiEndpoint = await this.apiEndpointFor(opts.username);
     return { username: opts.username, apiEndpoint };
   }

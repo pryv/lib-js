@@ -18,6 +18,9 @@
   - A `421` `wrong-core` answer to those calls is retried once on the answer's `coreUrl`, only when it is an absolute
     http(s) URL (no credentials, query or fragment) and the register names that same core as the account's home:
     credentials never go to a host that only a `421` answer named. A second `421` is thrown.
+  - Never a downgrade: under an `https:` template, an `http:` core (register answer or `coreUrl`) is not used.
+  - The register named by the service info decides which core receives the credentials, also when
+    `serviceCustomizations` override `api` but not `register`.
   - New error id `pryv.ERRORS.WRONG_CORE` (`'wrong-core'`).
   - Platforms with the username in the host name (`https://{username}.<domain>/`) are unchanged: no lookup, no retry.
 - **`@pryv/monitor` README: listener names and arguments.** The deletion listener is `eventDelete` (not

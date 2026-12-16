@@ -44,7 +44,7 @@ describe('[WCRX] home core of an account on a path-style multi-core platform', f
    * Every request is recorded in `calls` as `METHOD url`.
    */
   function stubFetch (serviceInfo, routes) {
-    realFetch = global.fetch;
+    if (realFetch == null) realFetch = global.fetch;
     calls = [];
     global.fetch = async function (url, options) {
       const method = options?.method || 'GET';
@@ -231,5 +231,113 @@ describe('[WCRX] home core of an account on a path-style multi-core platform', f
     expect(conn.apiEndpoint).to.equal('https://' + TOKEN + '@core-b.wcr.test.local/alice/');
     await service.requestPasswordReset('alice', 'app-id');
     expect(posts(A)).to.have.length(0);
+  });
+
+  it('[WCR11] never an http core under an https template (register answer or coreUrl)', async () => {
+    const HTTP_B = 'http://core-b.wcr.test.local';
+    stubFetch(PATH_STYLE, (method, url) => {
+      if (url === A + '/reg/cores?username=alice') return { status: 200, body: { core: { url: HTTP_B + '/' } } };
+      if (method === 'POST' && url === A + '/alice/auth/login') return wrongCore(HTTP_B + '/');
+      if (method === 'POST') return { status: 200, body: { token: TOKEN } };
+      return null;
+    });
+    const service = new pryv.Service(A + '/reg/service/info');
+    expect(await service.apiEndpointFor('alice')).to.equal(A + '/alice/');
+    const e = await caught(service.login('alice', 'pw', 'app-id'));
+    expect(e.id).to.equal('wrong-core');
+    expect(calls.filter((c) => c.includes('http://'))).to.have.length(0);
+    expect(calls.filter((c) => c.startsWith('POST'))).to.have.length(1);
+  });
+
+  it('[WCR12] an http template may use an http core (LAN, tests)', async () => {
+    const HA = 'http://core-a.wcr.test.local';
+    const HB = 'http://core-b.wcr.test.local';
+    stubFetch({ ...PATH_STYLE, register: HA + '/reg/', api: HA + '/{username}/' }, (method, url) => {
+      if (url === HA + '/reg/cores?username=alice') return { status: 200, body: { core: { url: HB + '/' } } };
+      return null;
+    });
+    const service = new pryv.Service(HA + '/reg/service/info');
+    expect(await service.apiEndpointFor('alice')).to.equal(HB + '/alice/');
+  });
+
+  // `setServiceInfo` already completes the template with its slash; the retry
+  // endpoint is normalised as well, so this holds whatever path built it.
+  it('[WCR13] the retry endpoint is well formed for a template without trailing slash', async () => {
+    let lookups = 0;
+    stubFetch({ ...PATH_STYLE, api: A + '/{username}' }, (method, url) => {
+      if (url === A + '/reg/cores?username=alice') {
+        return ++lookups === 1 ? { status: 503, body: {} } : { status: 200, body: { core: { url: B } } };
+      }
+      if (method === 'POST' && url === A + '/alice/auth/login') return wrongCore(B);
+      if (method === 'POST' && url === B + '/alice/auth/login') return { status: 200, body: { token: TOKEN } };
+      return null;
+    });
+    const service = new pryv.Service(A + '/reg/service/info');
+    const conn = await service.login('alice', 'pw', 'app-id');
+    expect(conn.apiEndpoint).to.equal('https://' + TOKEN + '@core-b.wcr.test.local/alice/');
+    expect(posts(B)).to.deep.equal(['POST ' + B + '/alice/auth/login']);
+    expect(await service.apiEndpointFor('alice')).to.equal(B + '/alice/');
+  });
+
+  it('[WCR14] createUser does not reuse a home core looked up before the account existed', async () => {
+    let created = false;
+    stubFetch(PATH_STYLE, (method, url) => {
+      if (url === A + '/reg/cores?username=newbie') {
+        return { status: 200, body: { core: { url: (created ? B : A) + '/' } } };
+      }
+      if (method === 'POST' && url === A + '/reg/users') { created = true; return { status: 201, body: { username: 'newbie' } }; }
+      return null;
+    });
+    const service = new pryv.Service(A + '/reg/service/info');
+    expect(await service.apiEndpointFor('newbie')).to.equal(A + '/newbie/');
+    const res = await service.createUser({ username: 'newbie', password: 'pw', email: 'n@example.com', hosting: 'h', appId: 'app-id' });
+    expect(res.apiEndpoint).to.equal(B + '/newbie/');
+  });
+
+  it('[WCR15] mfaChallenge and resetPassword retry a confirmed 421; another port is another core', async () => {
+    let lookups = 0;
+    stubFetch(PATH_STYLE, (method, url) => {
+      if (url === A + '/reg/cores?username=alice') {
+        return ++lookups === 1 ? { status: 503, body: {} } : { status: 200, body: { core: { url: B + '/' } } };
+      }
+      if (method === 'POST' && url.startsWith(A + '/alice/')) return wrongCore(B + '/');
+      if (method === 'POST' && url.startsWith(B + '/alice/')) return { status: 200, body: {} };
+      return null;
+    });
+    const service = new pryv.Service(A + '/reg/service/info');
+    await service.mfaChallenge('alice', 'mfa-token');
+    await service.resetPassword('alice', 'new-pw', 'reset-token', 'app-id');
+    expect(posts(B).map((c) => c.split('/alice/')[1])).to.deep.equal(['mfa/challenge', 'account/reset-password']);
+    expect(posts(A)).to.have.length(1);
+
+    // a coreUrl on another port than the core the register names is not followed
+    let bobLookups = 0;
+    stubFetch(PATH_STYLE, (method, url) => {
+      if (url === A + '/reg/cores?username=bob') {
+        return ++bobLookups === 1 ? { status: 503, body: {} } : { status: 200, body: { core: { url: B + '/' } } };
+      }
+      if (method === 'POST' && url === A + '/bob/auth/login') return wrongCore(B + ':8443/');
+      if (method === 'POST') return { status: 200, body: { token: TOKEN } };
+      return null;
+    });
+    const s2 = new pryv.Service(A + '/reg/service/info');
+    const e = await caught(s2.login('bob', 'pw', 'app-id'));
+    expect(e.id).to.equal('wrong-core');
+    expect(calls.filter((c) => c.includes(':8443'))).to.have.length(0);
+    expect(bobLookups).to.equal(2);
+  });
+
+  it('[WCR16] setServiceInfo drops the home cores resolved on the previous template', async () => {
+    stubFetch(PATH_STYLE, (method, url) => {
+      if (url === A + '/reg/cores?username=alice') return { status: 200, body: { core: { url: B + '/' } } };
+      return null;
+    });
+    const service = new pryv.Service(A + '/reg/service/info');
+    await service.apiEndpointFor('alice');
+    await service.apiEndpointFor('alice');
+    expect(coreLookups()).to.have.length(1);
+    service.setServiceInfo({ ...PATH_STYLE });
+    await service.apiEndpointFor('alice');
+    expect(coreLookups()).to.have.length(2);
   });
 });
