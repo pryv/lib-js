@@ -228,6 +228,8 @@ const service = new pryv.Service(serviceInfoUrl);
 const connection = await service.login(username, password, appId);
 ```
 
+On a multi-core platform whose API is path-style (`https://<core>/{username}/`), `login()` and `apiEndpointFor()` first ask the platform's register for the account's home core (`GET <register>cores?username=`, once per username and service) and build the endpoint on it. If a core still answers `421` `wrong-core` (the register could not be asked, or the account moved), the call is retried once on the `coreUrl` of the answer, and only when the register names that same core as the account's: credentials never go to a host that only a `421` answer named. Platforms with the username in the host name are unchanged.
+
 
 ### API calls
 

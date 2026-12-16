@@ -63,6 +63,10 @@ const ERRORS = Object.freeze({
   UNKNOWN_USER: 'unknown-user',
   UNKNOWN_EMAIL: 'unknown-email',
 
+  // Multi-core platforms
+  /** A `/{username}/` request reached another core than the account's (HTTP 421, `coreUrl` names it). */
+  WRONG_CORE: 'wrong-core',
+
   // Access-request poll proof
   /** A poll showed a verifier that does not match the request (HTTP 401). */
   INVALID_POLL_VERIFIER: 'invalid-poll-verifier',

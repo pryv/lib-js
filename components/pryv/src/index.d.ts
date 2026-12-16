@@ -486,6 +486,7 @@ declare module 'pryv' {
     readonly FORBIDDEN_TO_EDIT_NONEDITABLE_ACCOUNT_FIELDS: 'forbidden-to-edit-noneditable-account-fields';
     readonly UNKNOWN_USER: 'unknown-user';
     readonly UNKNOWN_EMAIL: 'unknown-email';
+    readonly WRONG_CORE: 'wrong-core';
     readonly INVALID_POLL_VERIFIER: 'invalid-poll-verifier';
     readonly POLL_VERIFIER_REQUIRED: 'poll-verifier-required';
     readonly POLL_URL_MISMATCH: 'poll-url-mismatch';
@@ -1256,7 +1257,9 @@ declare module 'pryv' {
     setServiceInfo(serviceInfo: Partial<ServiceInfo>): void;
     assets(forceFetch?: boolean): Promise<ServiceAssets | null>;
     infoSync(): ServiceInfo | null;
+    /** On a path-style multi-core platform, built on the account's home core (asked once from the register). */
     apiEndpointFor(username: string, token?: string): Promise<string>;
+    /** Retries a `421` `wrong-core` answer once, on the core the register names as the account's. */
     login(
       username: string,
       password: string,

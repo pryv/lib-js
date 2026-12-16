@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **`pryv`: sign-in and endpoints on a multi-core platform with a path-style API.** With `service.api` of the form
+  `https://<core>/{username}/`, `Service.login()` sent the login to the core that served the service info, and
+  `Service.apiEndpointFor()` built the endpoint on it, even for an account living on another core: the core answered
+  `421` `wrong-core` and the call failed (or later calls hit the wrong core).
+  - `apiEndpointFor()` now asks the register for the account's home core (`GET <register>cores?username=`, once per
+    username and `Service`) and builds the endpoint on it; when the register gives no answer (unknown account, older
+    platform, network), the template is used as before. `login()`, `mfaChallenge()`, `mfaVerify()`,
+    `requestPasswordReset()`, `resetPassword()` and `createUser()`'s returned endpoint go through it, and the
+    `Connection` returned by `login()` / `mfaVerify()` is on the core that answered.
+  - A `421` `wrong-core` answer to those calls is retried once on the answer's `coreUrl`, only when it is an absolute
+    http(s) URL (no credentials, query or fragment) and the register names that same core as the account's home:
+    credentials never go to a host that only a `421` answer named. A second `421` is thrown.
+  - New error id `pryv.ERRORS.WRONG_CORE` (`'wrong-core'`).
+  - Platforms with the username in the host name (`https://{username}.<domain>/`) are unchanged: no lookup, no retry.
+
 ### Changed
 
 - **`@pryv/socket.io` README: the `ws` override is no longer needed on a fresh install.** `engine.io-client` 6.6.9

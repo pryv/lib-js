@@ -8,6 +8,7 @@ const MfaRequiredError = require('./lib/MfaRequiredError.js');
 const handoff = require('./lib/handoff.js');
 const pollUrls = require('./lib/pollUrls.js');
 const pollProof = require('./lib/pollProof.js');
+const homeCore = require('./lib/homeCore.js');
 // Connection is required at the end of this file to allow circular requires.
 const Assets = require('./ServiceAssets.js');
 
@@ -55,6 +56,8 @@ class Service {
     this._polling = false;
     this._serviceInfoUrl = serviceInfoUrl;
     this._pryvServiceCustomizations = serviceCustomizations;
+    /** @type {Map<string, string>} token-less endpoint by username, on a path-style platform */
+    this._homeEndpoints = new Map();
   }
 
   /**
@@ -126,6 +129,8 @@ class Service {
       }
     });
     this._serviceInfo = serviceInfo;
+    // home cores were resolved against the previous template
+    this._homeEndpoints = new Map();
   }
 
   /**
@@ -156,14 +161,130 @@ class Service {
   }
 
   /**
-   * Return an API endpoint from a username and token
+   * Return an API endpoint from a username and token.
+   *
+   * On a platform whose API is path-style (`https://<core>/{username}/`), the
+   * account may live on another core than the one the template names (a
+   * multi-core platform): its home core is asked once per username from the
+   * register (`GET <register>cores?username=`) and the endpoint is built on
+   * it. When the register does not answer it (unknown account, older
+   * platform, network), the endpoint is built from the template, as on a
+   * platform with the username in the host name.
    * @param {string} username - The username
    * @param {string} [token] - Optional authorization token
    * @returns {Promise<APIEndpoint>} Promise resolving to the API endpoint URL
    */
   async apiEndpointFor (username, token) {
     const serviceInfo = await this.info();
-    return Service.buildAPIEndpoint(serviceInfo, username, token);
+    const templated = Service.buildAPIEndpoint(serviceInfo, username, token);
+    if (!homeCore.isPathStyle(serviceInfo.api)) return templated;
+    const endpoint = await this._homeEndpoint(serviceInfo, username);
+    return utils.buildAPIEndpoint({ endpoint, token });
+  }
+
+  /**
+   * @private
+   * The token-less endpoint of `username` on its home core (path-style
+   * platforms): the one already resolved, else from the register's answer,
+   * else from the template.
+   * @param {ServiceInfo} serviceInfo
+   * @param {string} username - checked by the caller
+   * @returns {Promise<string>}
+   */
+  async _homeEndpoint (serviceInfo, username) {
+    const known = this._homeEndpoints.get(username);
+    if (known != null) return known;
+    let endpoint = Service.buildAPIEndpoint(serviceInfo, username);
+    const answer = await this._registeredCore(serviceInfo, username);
+    if (answer.answered) {
+      if (answer.coreUrl != null) endpoint = homeCore.endpointOn(serviceInfo.api, answer.coreUrl, username);
+      this._homeEndpoints.set(username, endpoint);
+    }
+    return endpoint;
+  }
+
+  /**
+   * @private
+   * Ask the register which core holds `username`. Best effort: any failure
+   * (not found, an older platform, network) is "not answered", except a
+   * cancellation by the caller's signal, which is thrown.
+   * @param {ServiceInfo} serviceInfo
+   * @param {string} username - checked by the caller
+   * @returns {Promise<{ answered: boolean, url: URL|null, coreUrl: URL|null }>}
+   *   `url`: the url answered (when an absolute http(s) URL); `coreUrl`: the
+   *   home core when it is another core than the template's
+   */
+  async _registeredCore (serviceInfo, username) {
+    const none = { answered: false, url: null, coreUrl: null };
+    try {
+      const { response, body } = await utils.fetchGet(
+        serviceInfo.register + 'cores', { username }, undefined, this.options
+      );
+      if (!response.ok || body == null || body.core == null) return none;
+      return {
+        answered: true,
+        url: homeCore.httpUrl(body.core.url),
+        coreUrl: homeCore.otherHomeCore(serviceInfo.api, username, body.core.url)
+      };
+    } catch (e) {
+      const signals = [this.options?.signal].flat().filter((s) => s != null);
+      if (signals.some((s) => s.aborted)) throw e;
+      return none;
+    }
+  }
+
+  /**
+   * @private
+   * POST `data` to `path` of `username`'s API endpoint (no token). On a
+   * path-style platform, a `421` `wrong-core` answer is retried once on the
+   * core it names, only when the platform's register names that same core as
+   * the account's home: credentials never go to a host that only a `421`
+   * answer named. Any other answer is returned as is.
+   * @param {string} username
+   * @param {string} path - e.g. `auth/login`
+   * @param {Object} data
+   * @param {Object} [headers]
+   * @returns {Promise<{ response: Response, body: any, endpoint: string }>}
+   *   `endpoint`: the token-less endpoint that gave the answer
+   */
+  async _postToUser (username, path, data, headers) {
+    const serviceInfo = await this.info();
+    let endpoint = await this.apiEndpointFor(username);
+    let { response, body } = await utils.fetchPost(endpoint + path, data, headers, this.options);
+    if (response.status === 421 && homeCore.isPathStyle(serviceInfo.api)) {
+      const home = await this._confirmedHomeEndpoint(serviceInfo, username, body, endpoint);
+      if (home != null) {
+        endpoint = home;
+        ({ response, body } = await utils.fetchPost(endpoint + path, data, headers, this.options));
+      }
+    }
+    return { response, body, endpoint };
+  }
+
+  /**
+   * @private
+   * The endpoint to retry a `421` `wrong-core` answer on, or null. The
+   * answer's `coreUrl` must be an absolute http(s) URL, and the register
+   * (asked again, not from cache) must name the same core as the account's
+   * home: the register is the platform's own, declared in its service info,
+   * which is what the first request was trusted on.
+   * @param {ServiceInfo} serviceInfo
+   * @param {string} username
+   * @param {any} body - the 421 answer
+   * @param {string} triedEndpoint - the endpoint that answered 421
+   * @returns {Promise<string|null>}
+   */
+  async _confirmedHomeEndpoint (serviceInfo, username, body, triedEndpoint) {
+    const error = body && body.error;
+    if (error == null || error.id !== 'wrong-core') return null;
+    const coreUrl = homeCore.httpUrl(error.coreUrl);
+    if (coreUrl == null) return null;
+    const answer = await this._registeredCore(serviceInfo, username);
+    if (!answer.answered || !homeCore.sameLocation(answer.url, coreUrl)) return null;
+    const endpoint = homeCore.endpointOn(serviceInfo.api, coreUrl, username);
+    if (homeCore.sameLocation(homeCore.httpUrl(endpoint), homeCore.httpUrl(triedEndpoint))) return null;
+    this._homeEndpoints.set(username, endpoint);
+    return endpoint;
   }
 
   /**
@@ -188,6 +309,11 @@ class Service {
   /**
    * Issue a "login call on the Service" return a Connection on success
    * **! Warning**: the token of the connection will be a "Personal" token that expires
+   *
+   * On a path-style multi-core platform the login goes to the account's home
+   * core (see `apiEndpointFor`); a `421` `wrong-core` answer is retried once on
+   * its `coreUrl` when the register names that same core, and the connection
+   * is on the core that answered.
    * @see https://api.pryv.com/reference-full/#login-user
    * @param {string} username
    * @param {string} password
@@ -196,18 +322,16 @@ class Service {
    * @throws {Error} on invalid login
    */
   async login (username, password, appId, originHeader) {
-    const apiEndpoint = await this.apiEndpointFor(username);
-
     const headers = {};
     originHeader = originHeader || (await this.info()).register;
     if (!utils.isBrowser()) {
       headers.Origin = originHeader;
     }
-    const { response, body } = await utils.fetchPost(
-      apiEndpoint + 'auth/login',
+    const { response, body, endpoint } = await this._postToUser(
+      username,
+      'auth/login',
       { username, password, appId },
-      headers,
-      this.options
+      headers
     );
 
     if (!response.ok) {
@@ -223,7 +347,8 @@ class Service {
       throw new PryvError('Invalid login response: no token', body);
     }
     return new Connection(
-      Service.buildAPIEndpoint(await this.info(), username, body.token),
+      // on the core that answered (the home core on a multi-core platform)
+      utils.buildAPIEndpoint({ endpoint, token: body.token }),
       this // Pre load Connection with service
     );
   }
@@ -242,10 +367,9 @@ class Service {
     if (!userId || !mfaToken) {
       throw new PryvError('mfaChallenge requires userId and mfaToken');
     }
-    const url = await this.apiEndpointFor(userId) + 'mfa/challenge';
-    const { response, body } = await utils.fetchPost(url, {}, {
+    const { response, body } = await this._postToUser(userId, 'mfa/challenge', {}, {
       Authorization: mfaToken
-    }, this.options);
+    });
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 
@@ -263,16 +387,15 @@ class Service {
     if (!userId || !mfaToken || code == null) {
       throw new PryvError('mfaVerify requires userId, mfaToken, code');
     }
-    const url = await this.apiEndpointFor(userId) + 'mfa/verify';
-    const { response, body } = await utils.fetchPost(url, { code }, {
+    const { response, body, endpoint } = await this._postToUser(userId, 'mfa/verify', { code }, {
       Authorization: mfaToken
-    }, this.options);
+    });
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
     if (!body || !body.token) {
       throw new PryvError('mfa.verify did not return a token', body);
     }
     return new Connection(
-      Service.buildAPIEndpoint(await this.info(), userId, body.token),
+      utils.buildAPIEndpoint({ endpoint, token: body.token }),
       this
     );
   }
@@ -465,12 +588,10 @@ class Service {
     if (!userId || !appId) {
       throw new PryvError('requestPasswordReset requires userId and appId');
     }
-    const url = await this.apiEndpointFor(userId) +
-      'account/request-password-reset';
-    const { response, body } = await utils.fetchPost(url, {
+    const { response, body } = await this._postToUser(userId, 'account/request-password-reset', {
       appId,
       username: userId
-    }, undefined, this.options);
+    });
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 
@@ -757,13 +878,12 @@ class Service {
         'resetPassword requires userId, newPassword, resetToken, appId'
       );
     }
-    const url = await this.apiEndpointFor(userId) + 'account/reset-password';
-    const { response, body } = await utils.fetchPost(url, {
+    const { response, body } = await this._postToUser(userId, 'account/reset-password', {
       username: userId,
       newPassword,
       resetToken,
       appId
-    }, undefined, this.options);
+    });
     if (!response.ok) throw PryvError.fromApiResponse(response, body);
   }
 }
