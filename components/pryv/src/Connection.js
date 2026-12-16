@@ -553,9 +553,10 @@ class Connection {
    */
   async _postEventFormData (formData, requestOptions) {
     const now = getTimestamp();
-    const { body } = await this._postFetchRaw('events', formData, undefined, requestOptions);
-    this._handleMeta(body, now);
-    return body;
+    const res = await this._postFetchRaw('events', formData, undefined, requestOptions);
+    throwIfWrongCore(res);
+    this._handleMeta(res.body, now);
+    return res.body;
   }
 
   /**

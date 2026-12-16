@@ -6,6 +6,8 @@
 
 const buildSearchParams = require('./buildSearchParams');
 const { withRequestSignal, describeRequest } = require('./requestSignal');
+const PryvError = require('./PryvError');
+const ERRORS = require('./errorIds');
 
 module.exports = getEventStreamed;
 
@@ -59,6 +61,12 @@ async function getEventStreamed (conn, queryParam, parser, requestOptions) {
   // the signal covers the response headers and the whole body stream
   const response = await withRequestSignal(requestOptions, describeRequest('GET', url), async (signal) => {
     const res = await fetch(url, { ...fetchParams, signal });
+    if (res.status === 421) {
+      // a core that does not hold the account: its answer is no event stream
+      // (see Connection's wrong-core handling); not followed
+      const body = await res.clone().json().catch(() => null);
+      if (body?.error?.id === ERRORS.WRONG_CORE) throw PryvError.fromApiResponse(res, body);
+    }
     const reader = res.body.getReader();
     // one decoder for the whole stream: a multi-byte character split between
     // two chunks is decoded once both halves arrived

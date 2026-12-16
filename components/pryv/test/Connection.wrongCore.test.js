@@ -78,6 +78,25 @@ describe('[CWCX] Connection: 421 wrong-core answer', function () {
     expect(calls).to.deep.equal(['GET ' + A + '/alice/access-info']);
   });
 
+  it('[CWC4] getEventsStreamed and attachment uploads: the same error', async () => {
+    if (realFetch == null) realFetch = global.fetch;
+    calls = [];
+    global.fetch = async function (url, options) {
+      calls.push((options?.method || 'GET') + ' ' + url);
+      return new Response(JSON.stringify(WRONG_CORE.body), { status: 421, headers: { 'Content-Type': 'application/json' } });
+    };
+    const conn = new pryv.Connection('https://' + TOKEN + '@core-a.cwc.test.local/alice/');
+    let e = await caught(conn.getEventsStreamed({ limit: 1 }, () => {}));
+    expect(e).to.be.instanceOf(pryv.PryvError);
+    expect(e.id).to.equal('wrong-core');
+    expect(e.status).to.equal(421);
+    e = await caught(conn.createEventWithFileFromBuffer({ streamIds: ['x'], type: 'note/txt' }, Buffer.from('x'), 'x.txt'));
+    expect(e).to.be.instanceOf(pryv.PryvError);
+    expect(e.id).to.equal('wrong-core');
+    expect(e.response.body.error.coreUrl).to.equal(B + '/');
+    expect(calls.map((c) => c.split('?')[0])).to.deep.equal(['GET ' + A + '/alice/events', 'POST ' + A + '/alice/events']);
+  });
+
   it('[CWC3] a 421 without the wrong-core id, or another status with it: unchanged (missing meta)', async () => {
     const conn = new pryv.Connection('https://' + TOKEN + '@core-a.cwc.test.local/alice/');
     stubFetch({ status: 421, body: { error: { id: 'something-else' } } });

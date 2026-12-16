@@ -12,3 +12,5 @@ export const deletions: EventQueryParams = { modifiedSince: 1700000000, includeD
 export const query: EventQueryParamsStreamQuery = { streams: { any: ['heart'] }, sortAscending: true };
 // @ts-expect-error the old misspelling is not a parameter
 export const misspelled: EventQueryParams = { includeDeletion: true };
+// @ts-expect-error `tags` is not an events.get parameter of the v2 API
+export const tagged: EventQueryParams = { tags: ['x'] };

@@ -542,7 +542,6 @@ declare module 'pryv' {
     fromTime?: Timestamp;
     toTime?: Timestamp;
     streams?: string[];
-    tags?: string[];
     types?: string[];
     running?: boolean;
     sortAscending?: boolean;

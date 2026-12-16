@@ -20,6 +20,9 @@
   "license": "BSD-3-Clause",
   "author": "Pryv <info@pryv.com> (https://pryv.com)",
   "main": "src/index.js",
+  "files": [
+    "src"
+  ],
   "types": "src/index.d.ts",
   "engines": {
     "node": ">=20.0.0"
