@@ -17,8 +17,9 @@
  * Order: `time` (ascending or descending); equal times go by the source's
  * index in the list; within a source, the order of its pages is kept.
  *
- * An event whose id the source already gave in this merge (a page shifted by
- * a new event) is dropped.
+ * An event whose id the source gave in one of its last two pages (a page
+ * shifted by new events, by less than a page) is dropped. Only those ids are
+ * kept, so memory stays bounded by the page size.
  *
  * No `pryv` import: this runs on plain page functions.
  */
@@ -70,31 +71,40 @@ function createMerge (opts) {
     position: s.skip || 0,
     exhausted: s.exhausted === true,
     failed: false,
-    seen: new Set()
+    /** ids of the last two pages read: a page shifted by less than a page repeats only those */
+    seenBefore: new Set(),
+    seenLast: new Set()
   }));
   let given = 0;
   let closed = false;
+  /** @type {Promise<unknown>} the end of the last `next()`: calls run one after the other */
+  let tail = Promise.resolve();
   const stats = { pageRequests: 0, maxBuffered: 0 };
 
   async function refill (s) {
+    if (closed) return;
     try {
       const skip = s.fetched;
       if (skip > maxSkip) throw new PagingLimitError(maxSkip);
+      const pending = s.fetchPage(skip, pageSize);
       stats.pageRequests++;
-      const page = await s.fetchPage(skip, pageSize);
+      const page = await pending;
       if (!Array.isArray(page)) throw new Error('events.get answered without an events array');
       if (closed) return;
       s.fetched += page.length;
       if (page.length < pageSize) s.exhausted = true;
+      const seen = new Set();
       for (let i = 0; i < page.length; i++) {
         const event = page[i];
         const id = event?.id;
         if (id != null) {
-          if (s.seen.has(id)) continue;
-          s.seen.add(id);
+          if (seen.has(id) || s.seenLast.has(id) || s.seenBefore.has(id)) continue;
+          seen.add(id);
         }
         s.buffer.push({ event, pos: skip + i + 1 });
       }
+      s.seenBefore = s.seenLast;
+      s.seenLast = seen;
       const buffered = states.reduce((n, st) => n + st.buffer.length, 0);
       if (buffered > stats.maxBuffered) stats.maxBuffered = buffered;
     } catch (err) {
@@ -114,10 +124,17 @@ function createMerge (opts) {
   }
 
   /**
-   * The next item in the merged order, or null when done.
+   * The next item in the merged order, or null when done. Calls made before
+   * the previous one settled wait for it: two calls never read the same page.
    * @returns {Promise<{ index: number, event: any }|null>}
    */
-  async function next () {
+  function next () {
+    const result = tail.then(step, step);
+    tail = result.catch(() => {});
+    return result;
+  }
+
+  async function step () {
     for (;;) {
       if (closed || (limit != null && given >= limit)) return null;
       const waiting = states.filter((s) => !s.failed && !s.exhausted && s.buffer.length === 0);

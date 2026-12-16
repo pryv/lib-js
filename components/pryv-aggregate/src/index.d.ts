@@ -5,7 +5,8 @@ declare module '@pryv/aggregate' {
   export type SourceInput =
     | string
     | Connection
-    | { key?: string; connection?: Connection; apiEndpoint?: string };
+    | { key?: string; connection: Connection; apiEndpoint?: never }
+    | { key?: string; apiEndpoint: string; connection?: never };
 
   /** `key` is the token-less endpoint unless one was given. */
   export type Source = { readonly key: string; readonly connection: Connection };

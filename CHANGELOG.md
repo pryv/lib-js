@@ -11,14 +11,16 @@
   (accounts on any core or platform), each read with its own access.
   - `getEvents(params, options)`: `events.get` on every account, merged by `time` (ties in the order of the
     sources) with a global `limit`; each item is `{ source, event }`, `source` being the account's token-less
-    endpoint or the key given for it. Pages are read lazily (`skip` + `limit` per account, at most one page per
-    account held); `cursor` continues the read.
-  - `eventsIterator()` gives the same merge as an async iterator; `getStreams()` returns each account's streams.
+    endpoint or the key given for it. Pages are read lazily (`skip` + `limit` per account, at most one page of
+    events per account held); `cursor` continues the read. A read is over when `cursor` is null or a call returns
+    fewer events than its `limit` (the accounts left open are then those in `errors`).
+  - `eventsIterator()` gives the same merge as an async iterator (concurrent `next()` calls are queued);
+    `getStreams()` returns each account's streams.
   - An account that cannot be read is listed in `errors` with a `kind` (`auth`, `wrong-core`, `network`,
     `timeout`, `api`, `paging-limit`) and the others are returned (`onError: 'throw'` fails instead). A
     `wrong-core` answer is reported, never followed.
-  - `params` may be a function of the source, for accounts whose stream ids differ. `skip` and
-    `includeDeletions` are refused. Marked `private` until its API is validated.
+  - `params` may be a function of the source, for accounts whose stream ids differ. `skip`, `includeDeletions`
+    and `auth` are refused. Needs `pryv` 3.26 or later. Marked `private` until its API is validated.
 
 ### Fixed
 

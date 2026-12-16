@@ -4,6 +4,7 @@
  */
 /* global describe, it, afterEach, expect, pryv */
 
+const util = require('util');
 const { Aggregate, classifyError } = require('../src');
 
 /**
@@ -153,6 +154,14 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
       expect(p.streams).to.deep.equal(['heart']);
       expect(p.sortAscending).to.equal(false);
     }
+    // a large limit: the default page size stays bounded
+    requests.length = 0;
+    await aggregate.getEvents({ limit: 1000000 });
+    for (const r of eventsGets()) expect(r.calls[0].params.limit).to.equal(1000);
+    // a small limit: never more than the limit
+    requests.length = 0;
+    await aggregate.getEvents({ limit: 3 });
+    for (const r of eventsGets()) expect(r.calls[0].params.limit).to.equal(3);
   });
 
   it('[AGG3] the concurrency cap holds over all sources', async () => {
@@ -169,11 +178,25 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
     const accts = three();
     accts[1].mode = 'auth';
     stubFetch(accts);
-    const res = await new Aggregate(accts.map((a) => a.apiEndpoint)).getEvents({ limit: 20 });
+    const aggregate = new Aggregate(accts.map((a) => a.apiEndpoint));
+    const res = await aggregate.getEvents({ limit: 20 });
     expect(ids(res)).to.deep.equal(['a:a1', 'a:a2', 'c:c1', 'c:c2', 'a:a3', 'c:c3', 'a:a4', 'c:c4']);
     expect(res.complete).to.equal(false);
     expect(res.errors).to.have.length(1);
     expect(res.errors[0]).to.include({ source: accts[1].endpoint, kind: 'auth', id: 'invalid-access-token' });
+    // fewer events than the limit: every readable account was read to its end; the cursor
+    // keeps the failed one, and a call with it retries only that account
+    expect(res.cursor.sources).to.deep.equal({
+      [accts[0].endpoint]: { skip: 4, exhausted: true },
+      [accts[1].endpoint]: { skip: 0, exhausted: false },
+      [accts[2].endpoint]: { skip: 4, exhausted: true }
+    });
+    requests.length = 0;
+    const again = await aggregate.getEvents({ limit: 20 }, { cursor: res.cursor });
+    expect(again.events).to.have.length(0);
+    expect(again.errors.map((e) => e.source)).to.deep.equal([accts[1].endpoint]);
+    expect(again.cursor).to.deep.equal(res.cursor);
+    expect(requests.map((r) => r.url)).to.deep.equal([accts[1].endpoint]);
   });
 
   it('[AGGW] a wrong-core answer: kind wrong-core, status 421, the coreUrl is not followed', async () => {
@@ -259,6 +282,20 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
     expect(e2.message).to.include('cursor');
     const e3 = await caught(aggregate.getEvents({ includeDeletions: true }));
     expect(e3).to.be.instanceOf(TypeError);
+    // a token in the params would go to every account: refused, without printing it
+    requests.length = 0;
+    for (const call of [
+      () => aggregate.getEvents({ auth: accts[0].token, limit: 5 }),
+      () => aggregate.getEvents(() => ({ auth: accts[0].token }), { limit: 5 }),
+      () => aggregate.eventsIterator({ auth: accts[0].token }).next(),
+      () => aggregate.getStreams({ auth: accts[0].token })
+    ]) {
+      const e4 = await caught(Promise.resolve().then(call));
+      expect(e4).to.be.instanceOf(TypeError);
+      expect(e4.message).to.include('auth');
+      expect(e4.message).to.not.include(accts[0].token);
+    }
+    expect(requests).to.have.length(0);
   });
 
   it('[AGGA] function params: per-source params, null leaves a source out', async () => {
@@ -282,6 +319,18 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
     // the same stream ids for all: an account without them is an api error
     const res2 = await aggregate.getEvents({ streams: ['heart-a'], limit: 3 });
     expect(res2.errors.map((e) => [e.source, e.kind, e.id])).to.deep.equal([[accts[2].endpoint, 'api', 'unknown-referenced-resource']]);
+
+    // a source left out keeps its position, and the cursor is not null while it is not read to its end
+    accts[0].streams = accts[2].streams = null;
+    const start = await aggregate.getEvents({ limit: 2 });
+    expect(start.cursor.sources[accts[1].endpoint]).to.deep.equal({ skip: 1, exhausted: false });
+    const rest = await aggregate.getEvents((source) => source.key === accts[1].endpoint ? null : {}, { limit: 50, cursor: start.cursor });
+    expect(rest.events).to.have.length(7);
+    expect(rest.cursor).to.not.equal(null);
+    expect(rest.cursor.sources[accts[1].endpoint]).to.deep.equal({ skip: 1, exhausted: false });
+    const last = await aggregate.getEvents({ limit: 50 }, { cursor: rest.cursor });
+    expect(ids(last)).to.deep.equal(['b:b2', 'b:b3']);
+    expect(last.cursor).to.equal(null);
   });
 
   it('[AGGB] no token in results, errors or cursors; keys with "@" and duplicate keys are refused', async () => {
@@ -296,10 +345,16 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
     const res = await aggregate.getEvents({ limit: 3 }, { timeoutMs: 30 });
     expect(res.errors.map((e) => e.kind).sort()).to.deep.equal(['auth', 'network', 'timeout', 'wrong-core']);
     const text = JSON.stringify(res) + JSON.stringify(res.errors.map((e) => e.message)) + JSON.stringify(res.cursor) +
-      JSON.stringify(aggregate.sources.map((s) => s.key));
+      JSON.stringify(aggregate.sources.map((s) => s.key)) +
+      // the errors' hidden fields (the server's answer) and stacks too
+      util.inspect(res, { depth: null, showHidden: true }) + res.errors.map((e) => e.error?.stack).join('\n') +
+      // logging or serializing the aggregate itself
+      JSON.stringify(aggregate) + util.inspect(aggregate, { depth: null });
     for (const a of all) expect(text).to.not.include(a.token);
+    expect(aggregate.sources[0].connection.token).to.equal(all[0].token);
 
     expect(() => new Aggregate([{ key: 'tok@host', apiEndpoint: all[0].apiEndpoint }])).to.throw(TypeError, '@');
+    expect(() => new Aggregate([{ key: '__proto__', apiEndpoint: all[0].apiEndpoint }])).to.throw(TypeError, '__proto__');
     const sameAccount = 'https://ckaggtokenother000000000009@a.agg.test.local/alice/';
     let e;
     try {
@@ -384,5 +439,141 @@ describe('[AGGX] Aggregate over stubbed accounts', function () {
     expect(classifyError({ innerObject: { id: 'forbidden' } })).to.deep.equal({ kind: 'auth', id: 'forbidden' });
     expect(classifyError(new Error('Cannot find .meta in response.'))).to.deep.equal({ kind: 'api' });
     expect(classifyError(null)).to.deep.equal({ kind: 'api' });
+    expect(classifyError({ status: 401 })).to.deep.equal({ kind: 'auth', status: 401 });
+    const aborted = new Error('aborted');
+    aborted.name = 'AbortError';
+    expect(classifyError(aborted)).to.deep.equal({ kind: 'network' });
+
+    // keys named like Object.prototype members survive the cursor and its JSON
+    const named = new Aggregate([
+      { key: 'constructor', apiEndpoint: accts[0].apiEndpoint },
+      { key: 'hasOwnProperty', apiEndpoint: accts[1].apiEndpoint }
+    ]);
+    const whole = await named.getEvents({ limit: 6 });
+    const first = await named.getEvents({ limit: 3 });
+    expect(Object.keys(first.cursor.sources)).to.deep.equal(['constructor', 'hasOwnProperty']);
+    const second = await named.getEvents({ limit: 3 }, { cursor: JSON.parse(JSON.stringify(first.cursor)) });
+    expect(first.events.concat(second.events)).to.deep.equal(whole.events);
+  });
+
+  it('[AGGF] concurrent next() on the iterator: every event once, in order, each page read once', async () => {
+    const pairs = (p, offset) => {
+      const out = [];
+      for (let i = 0; i < 12; i++) out.push([100 - 2 * i - offset, p + i]);
+      return out;
+    };
+    const accts = [
+      account('a', '/alice/', 'ckaggtokenaaaaaaaaaaaaaaa1', pairs('a', 0)),
+      account('b', '/bob/', 'ckaggtokenbbbbbbbbbbbbbbb2', pairs('b', 1))
+    ];
+    stubFetch(accts);
+    const aggregate = new Aggregate(accts.map((a) => a.apiEndpoint));
+    const whole = await aggregate.getEvents({ fromTime: 0, toTime: 200 }, { pageSize: 2 });
+    expect(whole.events).to.have.length(24);
+    requests.length = 0;
+    const iter = aggregate.eventsIterator({ fromTime: 0, toTime: 200 }, { pageSize: 2 });
+    const seq = [];
+    for (;;) {
+      const results = await Promise.all([iter.next(), iter.next(), iter.next()]);
+      for (const r of results) if (!r.done) seq.push(r.value);
+      if (results.some((r) => r.done)) break;
+    }
+    expect(seq).to.deep.equal(whole.events);
+    const pages = eventsGets().map((r) => r.url + ' ' + r.calls[0].params.skip);
+    expect(new Set(pages).size).to.equal(pages.length);
+  });
+
+  it('[AGGG] after a stop, no queued source is read: throw mode and caller abort, more sources than the cap', async () => {
+    const make = () => {
+      const list = [];
+      for (let i = 0; i < 10; i++) list.push(account('s' + i, '/u' + i + '/', 'ckaggtokenstop0000000000' + i, [[i, 'e' + i]], { delay: 10 }));
+      return list;
+    };
+    const counted = (list) => {
+      const counter = { calls: 0 };
+      counter.sources = list.map((a) => {
+        const c = new pryv.Connection(a.apiEndpoint);
+        const apiOne = c.apiOne;
+        c.apiOne = function (...args) {
+          counter.calls++;
+          return apiOne.apply(this, args);
+        };
+        return c;
+      });
+      return counter;
+    };
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    let accts = make();
+    accts[0].mode = 'auth';
+    accts[0].delay = 1;
+    stubFetch(accts);
+    let counter = counted(accts);
+    const e = await caught(new Aggregate(counter.sources, { concurrency: 2, onError: 'throw' }).getEvents({ limit: 10 }));
+    expect(classifyError(e).kind).to.equal('auth');
+    await pause(60);
+    expect(counter.calls).to.equal(2);
+
+    accts = make();
+    for (const a of accts) a.mode = 'hang';
+    stubFetch(accts);
+    counter = counted(accts);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new Error('gone')), 20);
+    const e2 = await caught(new Aggregate(counter.sources, { concurrency: 2 }).getEvents({ limit: 10 }, { signal: controller.signal }));
+    expect(e2.message).to.equal('gone');
+    await pause(40);
+    expect(counter.calls).to.equal(2);
+  });
+
+  it('[AGGH] a cursor past the paging limit: kind paging-limit, no request for that source; the limit itself is sent', async () => {
+    const accts = three();
+    stubFetch(accts);
+    const aggregate = new Aggregate(accts.map((a) => a.apiEndpoint));
+    const cursor = {
+      v: 1,
+      sortAscending: false,
+      sources: {
+        [accts[0].endpoint]: { skip: 100001, exhausted: false },
+        [accts[1].endpoint]: { skip: 100000, exhausted: false }
+      }
+    };
+    const res = await aggregate.getEvents({ limit: 5 }, { cursor });
+    expect(ids(res)).to.deep.equal(['c:c1', 'c:c2', 'c:c3', 'c:c4']);
+    expect(res.errors).to.have.length(1);
+    expect(res.errors[0]).to.include({ source: accts[0].endpoint, kind: 'paging-limit' });
+    expect(res.errors[0]).to.not.have.property('id');
+    expect(requests.filter((r) => r.url === accts[0].endpoint)).to.have.length(0);
+    expect(requests.filter((r) => r.url === accts[1].endpoint).map((r) => r.calls[0].params.skip)).to.deep.equal([100000]);
+    expect(res.cursor.sources[accts[0].endpoint]).to.deep.equal({ skip: 100001, exhausted: false });
+  });
+
+  it('[AGGI] getStreams with onError throw and with the caller\'s abort; an abort during an iteration', async () => {
+    let accts = three();
+    accts[1].mode = 'auth';
+    stubFetch(accts);
+    const e = await caught(new Aggregate(accts.map((a) => a.apiEndpoint), { onError: 'throw' }).getStreams());
+    expect(e.source).to.equal(accts[1].endpoint);
+    expect(classifyError(e).kind).to.equal('auth');
+
+    accts = three();
+    accts[2].mode = 'hang';
+    stubFetch(accts);
+    const controller = new AbortController();
+    const reason = new Error('stop streams');
+    setTimeout(() => controller.abort(reason), 20);
+    expect(await caught(new Aggregate(accts.map((a) => a.apiEndpoint)).getStreams({}, { signal: controller.signal }))).to.equal(reason);
+
+    accts = three();
+    stubFetch(accts);
+    const iterController = new AbortController();
+    const iterReason = new Error('stop iteration');
+    const iter = new Aggregate(accts.map((a) => a.apiEndpoint)).eventsIterator({ fromTime: 0, toTime: 100 }, { pageSize: 1, signal: iterController.signal });
+    expect((await iter.next()).done).to.equal(false);
+    iterController.abort(iterReason);
+    const before = requests.length;
+    expect(await caught(iter.next())).to.equal(iterReason);
+    expect((await iter.next()).done).to.equal(true);
+    expect(requests.length).to.equal(before);
   });
 });

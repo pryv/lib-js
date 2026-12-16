@@ -55,5 +55,10 @@ export async function read (): Promise<void> {
   // @ts-expect-error deletions are not aggregated
   await aggregate.getEvents({ includeDeletions: true });
 
+  // @ts-expect-error a source object needs a connection or an API endpoint
+  seen.push(new Aggregate([{ key: 'nothing' }]));
+  // @ts-expect-error not both
+  seen.push(new Aggregate([{ connection: conn, apiEndpoint: 'https://token@alice.example.com/' }]));
+
   seen.push(classifyError(new Error('x')).kind);
 }

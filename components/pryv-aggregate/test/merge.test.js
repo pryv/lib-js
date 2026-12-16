@@ -203,6 +203,22 @@ describe('[AGMX] merge of time-ordered pages', function () {
     expect(merge.positions()).to.deep.equal([{ skip: 2, exhausted: false }, { skip: 2, exhausted: true }]);
   });
 
+  it('[AGMC] concurrent next() calls queue: the sequential sequence, each page read once', async () => {
+    const pairs = [];
+    for (let i = 0; i < 9; i++) pairs.push([100 - i, 'e' + i]);
+    const s = source(pairs, false);
+    const merge = mergeOf([s], { pageSize: 2 });
+    const out = [];
+    for (;;) {
+      const items = await Promise.all([merge.next(), merge.next(), merge.next()]);
+      const got = items.filter((item) => item != null);
+      for (const item of got) out.push(item.index + ':' + item.event.id);
+      if (got.length < items.length) break;
+    }
+    expect(out).to.deep.equal(expected([s], false));
+    expect(s.requests.map(([skip]) => skip)).to.deep.equal([0, 2, 4, 6, 8]);
+  });
+
   it('[AGMB] a cursor position: starts there; an exhausted source is not asked', async () => {
     const a = source([[10, 'a1'], [9, 'a2'], [3, 'a3']], false);
     const b = source([[8, 'b1']], false);

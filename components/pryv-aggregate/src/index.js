@@ -21,6 +21,8 @@ const DEFAULT_CONCURRENCY = 6;
 const DEFAULT_LIMIT = 20;
 /** Page size without a global limit. */
 const DEFAULT_PAGE_SIZE = 200;
+/** Largest page size chosen by default from a global limit. */
+const MAX_DEFAULT_PAGE_SIZE = 1000;
 const ON_ERROR = ['partial', 'throw'];
 const AUTH_IDS = new Set(['invalid-access-token', 'forbidden', 'invalid-credentials', 'denied-stream-access']);
 
@@ -45,7 +47,7 @@ class Aggregate {
     }
     const onError = options.onError ?? 'partial';
     checkOnError(onError);
-    this._pryv = options.pryv || null;
+    Object.defineProperty(this, '_pryv', { value: options.pryv || null, enumerable: false });
     /** @type {Readonly<{ concurrency: number, onError: 'partial'|'throw' }>} */
     this.options = Object.freeze({ concurrency, onError });
     const keys = new Set();
@@ -132,6 +134,7 @@ class Aggregate {
     if (params != null && (typeof params !== 'object' || Array.isArray(params))) {
       throw new TypeError('params must be an object');
     }
+    refuseAuth(params || {}, 'params');
     const mode = options.onError ?? this.options.onError;
     checkOnError(mode);
     const call = callControl(options);
@@ -142,6 +145,7 @@ class Aggregate {
     try {
       await Promise.all(this.sources.map((source, i) => run(async () => {
         if (call.stopped) return;
+        call.throwIfCallerAborted();
         try {
           results[i] = await source.connection.apiOne('streams.get', { ...(params || {}) }, 'streams', call.requestOptions);
         } catch (err) {
@@ -191,7 +195,9 @@ class Aggregate {
           throw new TypeError(`params for source "${source.key}": expected an object or null`);
         }
         p = { ...p };
-        refuseParams({ includeDeletions: p.includeDeletions }, `params for source "${source.key}"`);
+        // skip, limit and sortAscending are the aggregate's own: overwritten below
+        refuseAuth(p, `params for source "${source.key}"`);
+        refuseDeletions(p, `params for source "${source.key}"`);
       } else {
         p = { ...base };
       }
@@ -212,7 +218,7 @@ class Aggregate {
     if (pageSize == null) {
       pageSize = limit == null
         ? DEFAULT_PAGE_SIZE
-        : Math.min(limit, Math.max(20, Math.ceil(2 * limit / Math.max(1, entries.length))));
+        : Math.min(limit, MAX_DEFAULT_PAGE_SIZE, Math.max(20, Math.ceil(2 * limit / Math.max(1, entries.length))));
       pageSize = Math.max(1, pageSize);
     } else if (!Number.isInteger(pageSize) || pageSize < 1) {
       throw new TypeError('options.pageSize must be a positive integer');
@@ -225,16 +231,20 @@ class Aggregate {
     const errors = [];
     const merge = createMerge({
       sources: entries.map((e) => {
-        const c = cursorIn?.sources[e.source.key];
+        const c = cursorPosition(cursorIn, e.source.key);
         return {
           skip: c?.skip ?? 0,
           exhausted: c?.exhausted === true,
-          fetchPage: (skip, pageLimit) => e.source.connection.apiOne(
-            'events.get',
-            { ...e.params, sortAscending, skip, limit: pageLimit },
-            'events',
-            call.requestOptions
-          )
+          fetchPage: (skip, pageLimit) => {
+            // a page queued in the pool before the call stopped is not requested
+            call.throwIfStopped();
+            return e.source.connection.apiOne(
+              'events.get',
+              { ...e.params, sortAscending, skip, limit: pageLimit },
+              'events',
+              call.requestOptions
+            );
+          }
         };
       }),
       limit,
@@ -252,7 +262,9 @@ class Aggregate {
         errors.push(sourceError(key, err));
       }
     });
+    call.onStop(() => merge.close());
     const sourceKeys = new Set(this.sources.map((s) => s.key));
+    const entryKeys = new Set(entries.map((e) => e.source.key));
 
     return {
       errors,
@@ -266,11 +278,14 @@ class Aggregate {
       },
       cursor () {
         const sources = {};
+        let done = true;
+        // sources left out of this call (function params) keep their position
         for (const [key, pos] of Object.entries(cursorIn?.sources ?? {})) {
-          if (sourceKeys.has(key)) sources[key] = { skip: pos.skip, exhausted: pos.exhausted };
+          if (!sourceKeys.has(key) || entryKeys.has(key)) continue;
+          sources[key] = { skip: pos.skip, exhausted: pos.exhausted };
+          if (!pos.exhausted) done = false;
         }
         const positions = merge.positions();
-        let done = true;
         entries.forEach((e, i) => {
           sources[e.source.key] = { skip: positions[i].skip, exhausted: positions[i].exhausted };
           if (!positions[i].exhausted) done = false;
@@ -316,7 +331,11 @@ class Aggregate {
       // an API endpoint with its token is not a key: keys end up in results, errors and cursors
       throw new TypeError(`source ${i}: a key must not contain "@"`);
     }
-    return Object.freeze({ key, connection });
+    if (key === '__proto__') throw new TypeError(`source ${i}: "__proto__" cannot be a key`);
+    // not enumerable: logging or serializing the aggregate does not print the tokens
+    const source = { key };
+    Object.defineProperty(source, 'connection', { value: connection, enumerable: false });
+    return Object.freeze(source);
   }
 
   /** @private */
@@ -352,7 +371,9 @@ function classifyError (error) {
   if (id != null && AUTH_IDS.has(id)) return result('auth');
   if (e.name === 'TimeoutError') return result('timeout');
   if (id != null) return result('api');
-  if (e.name === 'TypeError' || e.name === 'SyntaxError' || e.name === 'FetchError') return result('network');
+  if (status === 401 || status === 403) return result('auth');
+  // an AbortError here comes from a connection's own signal (the caller's abort rejects the call)
+  if (['TypeError', 'SyntaxError', 'FetchError', 'AbortError'].includes(e.name)) return result('network');
   return result('api');
 }
 
@@ -374,9 +395,31 @@ function refuseParams (p, what) {
   if (p.skip != null && p.skip !== 0) {
     throw new TypeError(`${what}.skip is not supported: continue a read with options.cursor`);
   }
+  refuseAuth(p, what);
+  refuseDeletions(p, what);
+}
+
+function refuseDeletions (p, what) {
   if (p.includeDeletions != null && p.includeDeletions !== false) {
     throw new TypeError(`${what}.includeDeletions is not supported: deletions are not aggregated`);
   }
+}
+
+/** A token in the params would be sent to every account's server: refused, its value never printed. */
+function refuseAuth (p, what) {
+  if (hasOwn(p, 'auth')) {
+    throw new TypeError(`${what}.auth is not supported: each account is read with its own access`);
+  }
+}
+
+/** A source's position in a cursor, own properties only. */
+function cursorPosition (cursor, key) {
+  if (cursor == null || !hasOwn(cursor.sources, key)) return null;
+  return cursor.sources[key];
+}
+
+function hasOwn (o, key) {
+  return Object.prototype.hasOwnProperty.call(o, key);
 }
 
 function checkCursor (c, sortAscending) {
@@ -413,11 +456,19 @@ function callControl (options) {
       control.stopped = true;
       internal.abort();
     },
+    /** @param {() => void} fn - called once, when the call stops */
+    onStop (fn) {
+      internal.signal.addEventListener('abort', fn, { once: true });
+    },
     throwIfCallerAborted () {
       if (callerSignal?.aborted) {
         control.stop();
         throw callerSignal.reason ?? abortError();
       }
+    },
+    throwIfStopped () {
+      control.throwIfCallerAborted();
+      if (control.stopped) throw abortError();
     }
   };
   return control;

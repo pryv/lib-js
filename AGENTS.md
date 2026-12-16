@@ -8,7 +8,7 @@ Welcome, agent. Fast orientation for this repo so you don't rediscover it the ha
 
 Agent-facing API documentation: <https://pryv.github.io/llms-full.txt> (dense single-page reference). Human docs: <https://pryv.github.io/>.
 
-It is an **npm-workspaces monorepo** (every folder of `components/` is a workspace) publishing six packages:
+It is an **npm-workspaces monorepo** (every folder of `components/` is a workspace) publishing six packages, plus one private (not published yet):
 
 | Package | Folder | Purpose |
 |---|---|---|
