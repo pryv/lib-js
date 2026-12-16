@@ -20,6 +20,9 @@
     credentials never go to a host that only a `421` answer named. A second `421` is thrown.
   - New error id `pryv.ERRORS.WRONG_CORE` (`'wrong-core'`).
   - Platforms with the username in the host name (`https://{username}.<domain>/`) are unchanged: no lookup, no retry.
+- **`@pryv/monitor` README: listener names and arguments.** The deletion listener is `eventDelete` (not
+  `eventDeleted`), and the `streams` listener receives the array of root streams (not a `{ streams }` object), as the
+  code always did.
 
 ### Changed
 

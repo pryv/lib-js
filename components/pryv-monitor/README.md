@@ -59,8 +59,8 @@ monitor.on(event, callback)
 The possible events are:
 
 - `event`: on Pryv event **creation** and **update**; callback argument: the Pryv event
-- `eventDeleted`: on Pryv event deletion; callback argument: an object with the `id` of the deleted Pryv event (e.g. `{id: "...."}`)
-- `streams`: on any change (creation, update, deletion) in the Pryv stream structure; callback argument: a [`streams.get`](https://api.pryv.com/reference/#get-streams) result object (e.g. `{streams: ...}`)
+- `eventDelete`: on Pryv event deletion; callback argument: the deletion as `events.get` returns it, an object with the `id` of the deleted Pryv event and its `deleted` time (e.g. `{id: "....", deleted: 1700000000}`)
+- `streams`: on any change (creation, update, deletion) in the Pryv stream structure; callback argument: the array of root streams, as in the `streams` property of a [`streams.get`](https://api.pryv.com/reference/#get-streams) result (e.g. `[{id: "....", children: [...]}, ...]`)
 - `error`: on error; callback argument: the error or error message
 - `ready`: emitted when the monitor is ready (for internal and `UpdateMethod` usage – see below)
 - `stop`: when the monitor stops
