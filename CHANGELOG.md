@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## 3.26.0 - 2026-12-18
+
+`pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.26.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`
+3.29.0 unchanged; their next releases carry the `files` lists below): `pryv` reaches the account's home core on
+multi-core platforms with a path-style API, and a `Connection` on the wrong core rejects with a `wrong-core`
+`PryvError`; `events.get` typings fixed; packages without their tests; `@pryv/monitor` silent at load. No API change
+on the core side: works with every open-pryv.io 2.0 core (the home-core lookup needs a register answering
+`cores?username=`, else the template is used as before).
+
 ### Fixed
 
 - **`pryv`: sign-in and endpoints on a multi-core platform with a path-style API.** With `service.api` of the form
