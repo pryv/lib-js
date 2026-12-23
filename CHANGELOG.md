@@ -4,6 +4,35 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc`: accept an offer with relationship reach** (open-pryv.io 2.0.0-rc.112). `acceptInvite(conn, url, {
+  scopeStreamId, features: { reach: true } })` writes `features.reach: true` on the accept trigger, beside the resolved
+  `chat` / `systemMessaging`. Until now the accept carried those two only, so an offer with `request.features.reach:
+  true` could not be accepted with reach through the package. Reach is sent only when the caller asks it, never taken
+  from the offer: the accepting user decides. Asked on an offer that does not carry `request.features.reach: true` on
+  a delegable invite (`accessType: 'app'`), on a membership, or on an offer that could not be read, it throws
+  `CmcError` `cmc-reach-not-offered` (`errorIds.REACH_NOT_OFFERED`, client-side) before anything is written, where the
+  server would have recorded reach false without an error. Without `opts.features` the accept is unchanged.
+- **`@pryv/cmc` `turnReachOff(conn, params)`: the accepting side turns reach off.** Writes `consent/scope-update-cmc`
+  with `features: { reach: false }` (and the optional `accessId` / `newPermissions`) on the relationship's collectors
+  stream (`params.collectorStreamId`, or `params.scopeStreamId` with `params.peerSlug`), then waits like
+  `acceptScopeUpdate` and resolves `{ updateEventId, status, reachOff: true, dataGrantAccessId, dataGrantAccessRef,
+  peerNotified, deliveryFailure? }`. A trigger that ends `cmc-scope-update-reach-children-left` (reach already off on
+  the grant, some reach accesses not deleted yet, retried by the core) is returned as a state with `childrenLeft` and
+  `retrying: true`, not thrown; other failures throw `CmcError`. It never sends `reach: true` or another feature: reach
+  comes back only through a new accept of an offer that carries it. Personal token required.
+- **`@pryv/cmc` `errorIds`: the relationship reach ids.** `SCOPE_UPDATE_FEATURE_REFUSED`,
+  `SCOPE_UPDATE_REACH_CHILDREN_LEFT`, `REACH_DISABLED`, `REACH_FORBIDDEN`, `REACH_UNAVAILABLE`, `REACH_SCOPE_REQUIRED`,
+  `REACH_PERMISSIONS_NOT_SUBSET`, `REACH_EXPIRY_OUT_OF_RANGE`, `REACH_RATE_LIMITED` (429; with `data.reason:
+  'accepting-core-cap'` and `Retry-After: 60` from 2.0.0-rc.112), `REACH_IN_FLIGHT`, `REACH_PEER_UNREACHABLE`,
+  `REACH_PEER_REJECTED`, `REACH_STAMP_REFUSED` (403, `data.reason` `disabled` / `reach-off` / `too-many`),
+  `REACH_STAMP_INVALID`, `STAMP_REQUIRED`, `REACH_CHILD_UPDATE_REFUSED`, and the client-side `REACH_NOT_OFFERED`. Also in
+  `CmcErrorId`. Additive.
+- **`@pryv/cmc` typings: `reach`** in `createInvite` `features`, `readOffer` `features`, `acceptInvite`
+  `opts.features` and `RelationshipRecord.features` (as the core records it on the accept), plus `turnReachOff` and
+  `CmcTurnReachOffResult`.
+
 ### Security
 
 - Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`

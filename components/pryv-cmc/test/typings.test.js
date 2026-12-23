@@ -51,6 +51,10 @@ describe('[CMCTY] typings', function () {
     expect(compile('sentBy.ts')).to.deep.equal([]);
   });
 
+  it('[CMCTY7] relationship reach: invite and accept features, turnReachOff params and result, reach error ids', function () {
+    expect(compile('reach.ts')).to.deep.equal([]);
+  });
+
   it('[CMCTY6] errorIds: the declared constants are exactly the runtime ones, with the same values, each in CmcErrorId', function () {
     const declFile = path.join(__dirname, '../src/index.d.ts');
     const program = ts.createProgram([declFile], { noEmit: true, strict: true, skipLibCheck: true, types: [] });

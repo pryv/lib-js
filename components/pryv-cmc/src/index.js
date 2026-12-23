@@ -386,6 +386,59 @@ const errorIds = Object.freeze({
   // Client-side: the scope request was written but not delivered within the
   // wait. `err.cause.scopeRequestEventId` names the trigger to keep watching.
   SCOPE_REQUEST_DELIVERY_PENDING: 'cmc-scope-request-delivery-pending',
+  // Relationship reach (open-pryv.io 2.0.0-rc.112).
+  // A scope update set a feature other than `reach: false` (400 at write), or
+  // turned reach off from the requesting side (on the trigger).
+  SCOPE_UPDATE_FEATURE_REFUSED: 'cmc-scope-update-feature-refused',
+  // On a reach-off scope update (trigger `failed`): reach is off on the grant,
+  // but reach accesses it created could not all be deleted
+  // (`failure.detail = { accessId, accessIds }`). Retried by the server; a new
+  // reach access is refused meanwhile. `turnReachOff` returns it as a state.
+  SCOPE_UPDATE_REACH_CHILDREN_LEFT: 'cmc-scope-update-reach-children-left',
+  // Requesting core, `cmc.reachRoster` / `cmc.reachAccess` (`error.data.id`).
+  // `cmc:reach:enabled` is off on this core (400).
+  REACH_DISABLED: 'cmc-reach-disabled',
+  // The caller may not reach relationships: no `relationshipReach: allowed` (403).
+  REACH_FORBIDDEN: 'cmc-reach-forbidden',
+  // One answer, with no detail, for every "this caller cannot reach this
+  // entry now" (400).
+  REACH_UNAVAILABLE: 'cmc-reach-unavailable',
+  // The counterparty is reached in several scopes: name one (400).
+  REACH_SCOPE_REQUIRED: 'cmc-reach-scope-required',
+  // A permission that is not `read` on a named data stream, or one the grant
+  // does not read (400).
+  REACH_PERMISSIONS_NOT_SUBSET: 'cmc-reach-permissions-not-subset',
+  // `expireAfter` outside the core's bounds (400).
+  REACH_EXPIRY_OUT_OF_RANGE: 'cmc-reach-expiry-out-of-range',
+  // 429 with `Retry-After`: the principal's budget is spent; with
+  // `data.reason: 'accepting-core-cap'` (`Retry-After: 60`, from
+  // 2.0.0-rc.112) the accepting core already holds as many live reach
+  // accesses of this relationship as it allows.
+  REACH_RATE_LIMITED: 'cmc-reach-rate-limited',
+  // 429: another call for the same principal and relationship is running.
+  REACH_IN_FLIGHT: 'cmc-reach-in-flight',
+  // 503: the accepting core could not be reached (`Retry-After` when known).
+  REACH_PEER_UNREACHABLE: 'cmc-reach-peer-unreachable',
+  // 502: the accepting core refused (`data: { peerErrorId, httpStatus }`).
+  REACH_PEER_REJECTED: 'cmc-reach-peer-rejected',
+  // Accepting core, an access created through a consent grant: 403 with
+  // `data.reason` `'disabled'` (reach off on that core), `'reach-off'` (the
+  // relationship's copy says false) or `'too-many'` (the grant holds as many
+  // live reach accesses as allowed).
+  REACH_STAMP_REFUSED: 'cmc-reach-stamp-refused',
+  // 400: the stamped access is not a `shared` access of `read` entries on
+  // named data streams, carries a feature entry, or outlives `maxTtl`.
+  REACH_STAMP_INVALID: 'cmc-reach-stamp-invalid',
+  // 403: on a relationship with reach, an access created through the grant
+  // without a stamp.
+  STAMP_REQUIRED: 'cmc-stamp-required',
+  // 403: an `accesses.update` of a reach access by another access than the
+  // personal one changed its permissions or its expiry.
+  REACH_CHILD_UPDATE_REFUSED: 'cmc-reach-child-update-refused',
+  // Client-side: `acceptInvite` was asked for reach on an offer that does not
+  // carry it (no `request.features.reach: true`, not `accessType: 'app'`, a
+  // membership, or an offer that could not be read). Nothing is written.
+  REACH_NOT_OFFERED: 'cmc-reach-not-offered',
   // Further server reasons (offer and grant checks, revocation, the
   // personal-token gate on triggers, protected protocol writes).
   ACCEPT_REQUIRES_PERSONAL_TOKEN: 'cmc-accept-requires-personal-token',
@@ -1476,6 +1529,13 @@ async function readOffer (capabilityUrl, opts) {
  * @param {Object} opts
  * @param {string} opts.scopeStreamId       - REQUIRED. Own :_cmc:apps:<app>[:...] stream where the accept trigger lands. Must NOT be :_cmc:inbox (which routes through the peer-delivered path).
  * @param {{chat?:boolean,systemMessaging?:boolean}} [opts.extra]
+ * @param {{reach?:boolean}} [opts.features] - `reach: true` accepts with
+ *   relationship reach (open-pryv.io 2.0.0-rc.112): sent only when asked, never
+ *   taken from the offer, since the accepting user decides. Throws
+ *   `cmc-reach-not-offered` before writing anything when the offer does not
+ *   carry `request.features.reach: true` on a delegable invite
+ *   (`accessType: 'app'`), is a membership, or could not be read. Turn it off
+ *   later with `turnReachOff`.
  * @param {string} [opts.accessName]
  * @param {Array<{streamId:string, level:string}>} [opts.grantedPermissions] - grant only
  *   this subset of the offer (the offer must allow user choice; `mandatory` entries
@@ -1517,6 +1577,30 @@ function assertCapabilityAnswerable (offer, action) {
   }
 }
 
+/**
+ * Whether the caller asks to accept with reach (`opts.features.reach: true`).
+ * Reach is sent only on that explicit ask, and only for an offer that carries
+ * it: the server resolves it true only when the offer and the accept both say
+ * so, on a delegable (`accessType: 'app'`) invite that is not a membership,
+ * and would otherwise record false without an error.
+ */
+function acceptAsksReach (opts, offer) {
+  const reach = opts.features?.reach;
+  if (reach === undefined || reach === false) return false;
+  if (reach !== true) {
+    throw new Error('acceptInvite: opts.features.reach must be a boolean');
+  }
+  let why = null;
+  if (offer == null) why = 'the offer could not be read, so it cannot be checked that it offers reach';
+  else if (offer.membership === true) why = 'a membership never carries reach';
+  else if (offer.features?.reach !== true) why = 'the offer does not offer reach (no request.features.reach: true)';
+  else if (offer.accessType !== 'app') why = 'reach needs a delegable invite (accessType: \'app\')';
+  if (why != null) {
+    throw new CmcError('CMC accept with reach refused: ' + why, errorIds.REACH_NOT_OFFERED);
+  }
+  return true;
+}
+
 function requireAcceptScope (opts, fnName) {
   if (!opts.scopeStreamId) {
     throw new Error(fnName + ': opts.scopeStreamId is required ' +
@@ -1531,6 +1615,7 @@ function requireAcceptScope (opts, fnName) {
  */
 async function acceptOffer (conn, capabilityUrl, opts, offer) {
   assertCapabilityAnswerable(offer, 'accept');
+  const withReach = acceptAsksReach(opts, offer);
   const scopeStreamId = opts.scopeStreamId;
   let counterparty = { username: null, host: null, displayName: undefined };
   let offerFeatures = null;
@@ -1551,6 +1636,9 @@ async function acceptOffer (conn, capabilityUrl, opts, offer) {
     chat: offerFeatures?.chat !== false,
     systemMessaging: offerFeatures?.systemMessaging !== false
   };
+  // Reach is explicit: silence is false on the server, so it is written only
+  // when the accepting user asked for it (checked against the offer above).
+  if (withReach) resolvedFeatures.reach = true;
   const content = { capabilityUrl, features: resolvedFeatures };
   if (opts.extra) content.extra = opts.extra;
   if (opts.accessName) content.accessName = opts.accessName;
@@ -2012,6 +2100,104 @@ async function refuseScopeUpdate (conn, scopeRequestEventId, opts) {
   }
   if (fc.status === 'failed') throw scopeUpdateFailure(fc);
   return { updateRefuseEventId: event.id, status: fc.status, peerNotified: true };
+}
+
+/**
+ * Accepting side: turn relationship reach off (open-pryv.io 2.0.0-rc.112).
+ * Posts `consent/scope-update-cmc` with `features: { reach: false }` on the
+ * relationship's collectors stream of this account
+ * (`<scopeStreamId>:collectors:<peerSlug>`). The core removes reach from its
+ * consent grant, deletes the reach accesses made through it, then tells the
+ * requesting core. Reach comes back only through a new accept of an offer that
+ * carries it: this helper never sends `reach: true` nor any other feature.
+ * Needs a personal token, like `acceptScopeUpdate`.
+ *
+ * By default waits for the outcome and resolves
+ * `{ updateEventId, status, reachOff: true, dataGrantAccessId,
+ * dataGrantAccessRef, peerNotified, deliveryFailure?, newPermissions? }`
+ * once reach is off on the grant. `peerNotified: false` means the requesting
+ * core could not be told yet.
+ *
+ * One `failed` outcome is returned, not thrown:
+ * `cmc-scope-update-reach-children-left`. Reach is then already off on the
+ * grant (no new reach access is admitted), but some reach accesses could not
+ * be deleted yet; the core retries the trigger by itself and tells the
+ * requesting core once they are gone. The result then carries
+ * `childrenLeft` (their access ids), `peerNotified: false` and
+ * `retrying: true`: do not write the trigger again.
+ *
+ * Throws `CmcError` for the other failures (`err.id` is the server's reason,
+ * e.g. `cmc-scope-update-feature-refused` when the stream is not an accepting
+ * side's relationship, `cmc-system-counterparty-access-not-found`), and
+ * `cmc-scope-update-outcome-unknown` when the wait ends before the core
+ * recorded an outcome. `waitForCompletion: false` returns right after the
+ * write as `{ updateEventId, status: 'pending' }`.
+ *
+ * @param {Object} conn                        accepter's connection (personal access token)
+ * @param {Object} params
+ * @param {string} [params.collectorStreamId]  - the relationship's collectors stream on this account
+ * @param {string} [params.scopeStreamId]      - else: the accept's scope stream (`listAcceptedRelationships` `scopeStreamId`) ...
+ * @param {string} [params.peerSlug]           - ... and `counterpartySlug(counterparty)`
+ * @param {string} [params.accessId]           - the consent grant (default: the relationship's grant of that stream)
+ * @param {Array<{streamId:string, level:string}>} [params.newPermissions] - also change the grant's permissions in the same update
+ * @param {boolean} [params.waitForCompletion=true]
+ * @param {number}  [params.completionTimeoutMs=20000] - must exceed the core outbound delivery timeout (15 s by default)
+ * @param {number}  [params.completionPollIntervalMs=200]
+ * @returns {Promise<Object>}
+ */
+async function turnReachOff (conn, params) {
+  if (params == null) throw new Error('turnReachOff: params required');
+  let streamId = params.collectorStreamId;
+  if (streamId == null) {
+    if (!params.scopeStreamId || !params.peerSlug) {
+      throw new Error('turnReachOff: params.collectorStreamId, or params.scopeStreamId with params.peerSlug, is required');
+    }
+    streamId = collectorStreamUnder(params.scopeStreamId, params.peerSlug);
+  } else if (parseCollectorStreamId(streamId) == null) {
+    throw new Error('turnReachOff: params.collectorStreamId must be a :_cmc:apps:<app>[:...]:collectors:<slug> stream');
+  }
+  const content = { features: { reach: false } };
+  if (params.accessId != null) content.accessId = params.accessId;
+  if (params.newPermissions != null) content.newPermissions = params.newPermissions;
+  const event = await conn.apiOne('events.create', {
+    streamIds: [streamId],
+    type: ET_SCOPE_UPDATE,
+    content
+  }, 'event');
+  if (params.waitForCompletion === false) {
+    return { updateEventId: event.id, status: 'pending' };
+  }
+  const fc = await waitScopeUpdate(conn, event.id, params);
+  const failure = fc.failure || {};
+  if (fc.status === 'failed' && failure.reason === errorIds.SCOPE_UPDATE_REACH_CHILDREN_LEFT) {
+    const detail = failure.detail || {};
+    return {
+      updateEventId: event.id,
+      status: fc.status,
+      reachOff: true,
+      dataGrantAccessId: detail.accessId || null,
+      dataGrantAccessRef: null,
+      peerNotified: false,
+      childrenLeft: Array.isArray(detail.accessIds) ? detail.accessIds : [],
+      retrying: true
+    };
+  }
+  if (fc.applied !== true) {
+    if (fc.status === 'failed') throw scopeUpdateFailure(fc);
+    throw new CmcError('CMC reach off completed without being applied (the server does not turn reach off)',
+      errorIds.SCOPE_UPDATE_NOT_APPLIED, fc);
+  }
+  const result = {
+    updateEventId: event.id,
+    status: fc.status,
+    reachOff: true,
+    dataGrantAccessId: fc.accessId || null,
+    dataGrantAccessRef: fc.accessRef || null,
+    peerNotified: fc.status === 'completed'
+  };
+  if (params.newPermissions != null) result.newPermissions = fc.newPermissions || [];
+  if (fc.status === 'failed') result.deliveryFailure = fc.failure;
+  return result;
 }
 
 // Default wait for scope triggers. Must exceed the core's single outbound
@@ -3002,6 +3188,7 @@ module.exports = {
   sendSystemAck,
   acceptScopeUpdate,
   refuseScopeUpdate,
+  turnReachOff,
   // group membership
   requestMembership,
   waitForMembership,

@@ -3544,3 +3544,257 @@ describe('[CMCM] @pryv/cmc group membership', function () {
     });
   });
 });
+
+describe('[CMCRH] @pryv/cmc relationship reach', function () {
+  /** A `pryv` module whose capability connection reads one offer with `request`. */
+  function pryvWithOffer (request) {
+    const stub = {
+      apiOne: async function (method, _params, expectedKey) {
+        if (method === 'events.get') {
+          return { events: [{ id: 'offer-1', content: { request } }] }[expectedKey];
+        }
+        throw new Error('unexpected method: ' + method);
+      },
+      service: { info: async () => ({ api: 'https://{username}.example.com/' }) },
+      accessInfo: async () => ({ user: { username: 'practice' }, clientData: { cmc: { capability: { mode: 'single-use', state: 'open' } } } })
+    };
+    return {
+      Connection: function () { return stub; },
+      utils: { decomposeAPIEndpoint: () => ({ username: 'practice', host: 'example.com' }) }
+    };
+  }
+  const REACH_OFFER = { permissions: [{ streamId: 'diary', level: 'read' }], accessType: 'app', features: { reach: true } };
+  function acceptConn () {
+    return makeStubConnection({
+      handlers: {
+        'events.create': function (params) {
+          return { event: { id: 'acc-r', streamIds: params.streamIds, content: { status: 'pending' } } };
+        }
+      }
+    });
+  }
+  function acceptContent (conn) {
+    const creates = conn.calls.filter((c) => c.method === 'events.create');
+    expect(creates).to.have.length(1);
+    expect(creates[0].params.type).to.equal('consent/accept-cmc');
+    return creates[0].params.content;
+  }
+  async function rejection (promise) {
+    try {
+      await promise;
+    } catch (e) {
+      return e;
+    }
+    return null;
+  }
+
+  describe('[CMCRHA] acceptInvite opts.features.reach', function () {
+    it('[CMCRHA1] sends features.reach: true when asked and offered', async function () {
+      const conn = acceptConn();
+      await cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', waitForCompletion: false, features: { reach: true }, pryv: pryvWithOffer(REACH_OFFER)
+      });
+      expect(acceptContent(conn).features).to.deep.equal({ chat: true, systemMessaging: true, reach: true });
+    });
+
+    it('[CMCRHA2] sends no reach key when not asked, even though the offer carries it', async function () {
+      const conn = acceptConn();
+      await cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', waitForCompletion: false, pryv: pryvWithOffer(REACH_OFFER)
+      });
+      expect(acceptContent(conn).features).to.deep.equal({ chat: true, systemMessaging: true });
+    });
+
+    it('[CMCRHA3] reach: false sends no reach key (silence is false on the server)', async function () {
+      const conn = acceptConn();
+      await cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', waitForCompletion: false, features: { reach: false }, pryv: pryvWithOffer(REACH_OFFER)
+      });
+      expect(acceptContent(conn).features).to.not.have.property('reach');
+    });
+
+    it('[CMCRHA4] keeps the offer\'s chat / systemMessaging narrowing beside reach', async function () {
+      const conn = acceptConn();
+      const request = Object.assign({}, REACH_OFFER, { features: { reach: true, chat: false } });
+      await cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', waitForCompletion: false, features: { reach: true }, pryv: pryvWithOffer(request)
+      });
+      expect(acceptContent(conn).features).to.deep.equal({ chat: false, systemMessaging: true, reach: true });
+    });
+
+    const refusals = [
+      ['[CMCRHA5] the offer does not offer reach', { permissions: [], accessType: 'app' }],
+      ['[CMCRHA6] the offer says reach: false', { permissions: [], accessType: 'app', features: { reach: false } }],
+      ['[CMCRHA7] the invite is not delegable (accessType shared)', { permissions: [], features: { reach: true } }]
+    ];
+    for (const [title, request] of refusals) {
+      it(title + ': throws cmc-reach-not-offered and writes nothing', async function () {
+        const conn = acceptConn();
+        const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+          scopeStreamId: ':_cmc:apps:my-app', features: { reach: true }, pryv: pryvWithOffer(request)
+        }));
+        expect(err).to.be.instanceOf(cmc.CmcError);
+        expect(err.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+        expect(err.id).to.equal('cmc-reach-not-offered');
+        expect(conn.calls).to.have.length(0);
+      });
+    }
+
+    it('[CMCRHA8] a membership offer: acceptMembership and acceptInvite refuse reach, nothing written', async function () {
+      const membership = { permissions: [{ streamId: ':_cmc:apps:practice:team', level: 'read' }], membership: true, accessType: 'app', features: { reach: true } };
+      const conn = acceptConn();
+      const viaMembership = await rejection(cmc.acceptMembership(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:practice', features: { reach: true }, pryv: pryvWithOffer(membership)
+      }));
+      expect(viaMembership).to.be.instanceOf(cmc.CmcError);
+      expect(viaMembership.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+      expect(viaMembership.message).to.contain('membership');
+      const viaInvite = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:practice', features: { reach: true }, pryv: pryvWithOffer(membership)
+      }));
+      expect(viaInvite.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+      expect(conn.calls).to.have.length(0);
+    });
+
+    it('[CMCRHA9] an offer that could not be read: reach cannot be confirmed, refused before writing', async function () {
+      const conn = acceptConn();
+      const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', features: { reach: true }, pryv: offlinePryvOfferReadFails()
+      }));
+      expect(err.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+      expect(conn.calls).to.have.length(0);
+    });
+
+    it('[CMCRHA10] a non-boolean reach is a usage error', async function () {
+      const conn = acceptConn();
+      const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+        scopeStreamId: ':_cmc:apps:my-app', features: { reach: 'yes' }, pryv: pryvWithOffer(REACH_OFFER)
+      }));
+      expect(err).to.be.instanceOf(Error);
+      expect(err.message).to.contain('opts.features.reach must be a boolean');
+      expect(conn.calls).to.have.length(0);
+    });
+
+    it('[CMCRHA11] readOffer reports the offered reach', async function () {
+      const offer = await cmc.readOffer('https://c@x/', { pryv: pryvWithOffer(REACH_OFFER) });
+      expect(offer.features).to.deep.equal({ reach: true });
+      expect(offer.accessType).to.equal('app');
+    });
+  });
+
+  describe('[CMCRHO] turnReachOff', function () {
+    const SCOPE = ':_cmc:apps:my-app';
+    const SLUG = cmc.counterpartySlug({ username: 'practice', host: 'example.com' });
+    const COLLECTOR = cmc.collectorStreamUnder(SCOPE, SLUG);
+    function offConn (finalContent) {
+      return makeStubConnection({
+        handlers: {
+          'events.create': function (params) {
+            return { event: { id: 'off-1', streamIds: params.streamIds, type: params.type, content: Object.assign({ status: 'pending' }, params.content) } };
+          },
+          'events.getOne': function () {
+            return { event: { id: 'off-1', content: finalContent } };
+          }
+        }
+      });
+    }
+
+    it('[CMCRHO1] posts consent/scope-update-cmc with exactly features { reach: false } on the collectors stream', async function () {
+      const conn = offConn({ status: 'completed', applied: true, accessId: 'grant-1', features: { reach: false } });
+      const r = await cmc.turnReachOff(conn, { scopeStreamId: SCOPE, peerSlug: SLUG, completionPollIntervalMs: 1 });
+      const create = conn.calls[0];
+      expect(create.method).to.equal('events.create');
+      expect(create.params).to.deep.equal({
+        streamIds: [':_cmc:apps:my-app:collectors:practice--example-com'],
+        type: 'consent/scope-update-cmc',
+        content: { features: { reach: false } }
+      });
+      expect(r).to.deep.equal({
+        updateEventId: 'off-1',
+        status: 'completed',
+        reachOff: true,
+        dataGrantAccessId: 'grant-1',
+        dataGrantAccessRef: null,
+        peerNotified: true
+      });
+    });
+
+    it('[CMCRHO2] takes the collectors stream id directly, with an accessId and newPermissions', async function () {
+      const perms = [{ streamId: 'diary', level: 'read' }];
+      const conn = offConn({ status: 'completed', applied: true, accessId: 'grant-1', accessRef: 'grant-1:3', newPermissions: perms });
+      const r = await cmc.turnReachOff(conn, { collectorStreamId: COLLECTOR, accessId: 'grant-1:2', newPermissions: perms, completionPollIntervalMs: 1 });
+      expect(conn.calls[0].params.streamIds).to.deep.equal([COLLECTOR]);
+      expect(conn.calls[0].params.content).to.deep.equal({ features: { reach: false }, accessId: 'grant-1:2', newPermissions: perms });
+      expect(r.dataGrantAccessRef).to.equal('grant-1:3');
+      expect(r.newPermissions).to.deep.equal(perms);
+    });
+
+    it('[CMCRHO3] children left: returned as a state, reach already off, server retrying; not thrown', async function () {
+      const conn = offConn({
+        status: 'failed',
+        features: { reach: false },
+        failure: { reason: 'cmc-scope-update-reach-children-left', detail: { accessId: 'grant-1', accessIds: ['child-a', 'child-b'] } }
+      });
+      const r = await cmc.turnReachOff(conn, { scopeStreamId: SCOPE, peerSlug: SLUG, completionPollIntervalMs: 1 });
+      expect(r).to.deep.equal({
+        updateEventId: 'off-1',
+        status: 'failed',
+        reachOff: true,
+        dataGrantAccessId: 'grant-1',
+        dataGrantAccessRef: null,
+        peerNotified: false,
+        childrenLeft: ['child-a', 'child-b'],
+        retrying: true
+      });
+      expect(conn.calls.filter((c) => c.method === 'events.create')).to.have.length(1);
+    });
+
+    it('[CMCRHO4] applied but the requesting core not told: peerNotified false with deliveryFailure', async function () {
+      const failure = { reason: 'cmc-handler-delivery-failed' };
+      const conn = offConn({ status: 'failed', applied: true, accessId: 'grant-1', failure });
+      const r = await cmc.turnReachOff(conn, { collectorStreamId: COLLECTOR, completionPollIntervalMs: 1 });
+      expect(r.reachOff).to.equal(true);
+      expect(r.peerNotified).to.equal(false);
+      expect(r.deliveryFailure).to.deep.equal(failure);
+    });
+
+    it('[CMCRHO5] other failures throw CmcError with the server reason', async function () {
+      const conn = offConn({ status: 'failed', failure: { reason: 'cmc-scope-update-feature-refused', detail: { accessId: 'copy-1' } } });
+      const err = await rejection(cmc.turnReachOff(conn, { collectorStreamId: COLLECTOR, completionPollIntervalMs: 1 }));
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal(cmc.errorIds.SCOPE_UPDATE_FEATURE_REFUSED);
+    });
+
+    it('[CMCRHO6] completed without applied: cmc-scope-update-not-applied', async function () {
+      const conn = offConn({ status: 'completed' });
+      const err = await rejection(cmc.turnReachOff(conn, { collectorStreamId: COLLECTOR, completionPollIntervalMs: 1 }));
+      expect(err.id).to.equal(cmc.errorIds.SCOPE_UPDATE_NOT_APPLIED);
+    });
+
+    it('[CMCRHO7] waitForCompletion false returns right after the write', async function () {
+      const conn = offConn({ status: 'completed', applied: true });
+      const r = await cmc.turnReachOff(conn, { collectorStreamId: COLLECTOR, waitForCompletion: false });
+      expect(r).to.deep.equal({ updateEventId: 'off-1', status: 'pending' });
+      expect(conn.calls).to.have.length(1);
+    });
+
+    it('[CMCRHO8] refuses a missing or non-collectors stream before writing', async function () {
+      const conn = offConn({});
+      expect(await rejection(cmc.turnReachOff(conn, {}))).to.be.instanceOf(Error);
+      expect(await rejection(cmc.turnReachOff(conn, { scopeStreamId: SCOPE }))).to.be.instanceOf(Error);
+      expect(await rejection(cmc.turnReachOff(conn, { collectorStreamId: cmc.chatStreamUnder(SCOPE, SLUG) }))).to.be.instanceOf(Error);
+      expect(await rejection(cmc.turnReachOff(conn))).to.be.instanceOf(Error);
+      expect(conn.calls).to.have.length(0);
+    });
+  });
+
+  it('[CMCRHE] errorIds mirror the server\'s reach ids', function () {
+    expect(cmc.errorIds.SCOPE_UPDATE_FEATURE_REFUSED).to.equal('cmc-scope-update-feature-refused');
+    expect(cmc.errorIds.SCOPE_UPDATE_REACH_CHILDREN_LEFT).to.equal('cmc-scope-update-reach-children-left');
+    expect(cmc.errorIds.REACH_FORBIDDEN).to.equal('cmc-reach-forbidden');
+    expect(cmc.errorIds.REACH_RATE_LIMITED).to.equal('cmc-reach-rate-limited');
+    expect(cmc.errorIds.REACH_STAMP_REFUSED).to.equal('cmc-reach-stamp-refused');
+    expect(cmc.errorIds.STAMP_REQUIRED).to.equal('cmc-stamp-required');
+    expect(cmc.errorIds.REACH_CHILD_UPDATE_REFUSED).to.equal('cmc-reach-child-update-refused');
+  });
+});

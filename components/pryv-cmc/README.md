@@ -117,6 +117,8 @@ Lifecycle / handler / chat-routing examples: `cmc.errorIds.CAPABILITY_INVALID` (
 
 **Where an invite is written** (next release): `createInvite` on a `scopeStreamId` outside `:_cmc:apps:*` is taken only from the account's personal token, the invite's app scope then being `:_cmc:apps:<requesterMeta.appId>` (`appCode` by default; both sides anchor the relationship there). A `requesterMeta.appId` that is not an app code (lower-case letters, digits and `-`, at most 100 characters, not `chats` or `collectors`) answers `CAPABILITY_REQUEST_APP_ID_INVALID` (`'cmc-capability-request-app-id-invalid'`, 400); any other token answers `CAPABILITY_REQUEST_APP_SCOPE_REQUIRED` (`'cmc-capability-request-app-scope-required'`, 400). Nothing is stored either way.
 
+**Relationship reach** (next release, server-side open-pryv.io 2.0.0-rc.112; see [Relationship reach](#relationship-reach)). Turning it off: `SCOPE_UPDATE_FEATURE_REFUSED` (`'cmc-scope-update-feature-refused'`, 400 at write: a scope update set a feature other than `reach: false`; on the trigger: reach turned off from the requesting side) and `SCOPE_UPDATE_REACH_CHILDREN_LEFT` (`'cmc-scope-update-reach-children-left'`, trigger `failed`: reach is off on the grant but some reach accesses could not be deleted yet, `failure.detail = { accessId, accessIds }`; the server retries it, and `turnReachOff` returns it as a state instead of throwing). On the requesting core's `cmc.reachRoster` / `cmc.reachAccess` (`error.data.id`): `REACH_DISABLED` (400), `REACH_FORBIDDEN` (`'cmc-reach-forbidden'`, 403: the caller has no `relationshipReach: allowed`), `REACH_UNAVAILABLE` (400, one answer with no detail), `REACH_SCOPE_REQUIRED` (400), `REACH_PERMISSIONS_NOT_SUBSET` (400), `REACH_EXPIRY_OUT_OF_RANGE` (400), `REACH_RATE_LIMITED` (`'cmc-reach-rate-limited'`, 429 with `Retry-After`; with `data.reason: 'accepting-core-cap'` and `Retry-After: 60`, from 2.0.0-rc.112, the accepting core already holds as many live reach accesses of this relationship as it allows), `REACH_IN_FLIGHT` (429), `REACH_PEER_UNREACHABLE` (503), `REACH_PEER_REJECTED` (502, `data: { peerErrorId, httpStatus }`). On the accepting core, an access created through a consent grant: `REACH_STAMP_REFUSED` (`'cmc-reach-stamp-refused'`, 403, `data.reason` `'disabled'`, `'reach-off'` or `'too-many'`), `REACH_STAMP_INVALID` (400), `STAMP_REQUIRED` (`'cmc-stamp-required'`, 403) and `REACH_CHILD_UPDATE_REFUSED` (403). Produced by this package only: `REACH_NOT_OFFERED` (`'cmc-reach-not-offered'`, `acceptInvite` asked for reach on an offer that does not carry it; nothing written).
+
 The full list lives in [`src/index.js`](src/index.js) (and the typed mirror in [`src/index.d.ts`](src/index.d.ts)).
 
 `cmc.CmcError` is a typed `Error` subclass carrying `.id` (one of `errorIds.*`) and `.cause` (the server's raw `failure` object, or the API error it wraps). It's thrown by `acceptInvite` on `status: 'failed'` (and before writing anything when the offer read shows the link already consumed or invalidated) and by the membership helpers below.
@@ -138,6 +140,7 @@ Against a core that predates these rules: `null` is minted with the 7-day defaul
 - **A relationship without chat has no chat channel**: no `chats:<counterparty-slug>` stream and no chat permission on either side (the `chats` parent stays). `sendChat` on it fails with `unknown-referenced-resource` (the chat stream does not exist), and a counterparty writing a `message/chat-cmc` directly is refused with HTTP 403, `data.id: 'cmc-chat-disabled'`.
 - **Relationships accepted before that release** keep their chat stream; on them `sendChat` / `sendSystemAlert` reject with `cmc-chat-disabled` / `cmc-system-messaging-disabled` when the recorded value is `false`, and the server refuses a direct write the same way. A new invite is needed to turn a feature back on.
 - `cmc.scopes.{inbox, chats, collectors}` and `cmc.revokeRelationship` are unaffected: those are protocol surfaces, not message channels.
+- **`reach` is explicit on both sides** (open-pryv.io 2.0.0-rc.112): `createInvite({ accessType: 'app', features: { reach: true } })` offers it, and it holds only when the accept asks it too (`acceptInvite` `opts.features.reach: true`). Silence on either side is false. See [Relationship reach](#relationship-reach).
 
 #### `pryv.utils.decomposeAPIEndpoint`
 
@@ -315,6 +318,49 @@ const granted = await cmc.acceptScopeUpdate(conn, scopeRequestEventId);
 // recorded an outcome: not a failure, do not answer again.
 await cmc.refuseScopeUpdate(conn, scopeRequestEventId, { reason: { en: 'no thanks' } });
 ```
+
+#### Relationship reach
+
+With relationship reach (open-pryv.io 2.0.0-rc.112, off by default on every core: `cmc:reach:enabled`), an application the **requesting** account authorized obtains, through the consent grant, short-lived read-only accesses on the **accepting** account. The relationship carries it only when the offer says `request.features.reach: true` on a delegable invite (`accessType: 'app'`) and the accept says `features.reach: true`; a membership never has it. Server contract: the reach reference of open-pryv.io's CMC implementers guide.
+
+The accepting user decides: `acceptInvite` sends reach only when asked, never because the offer carries it.
+
+```js
+const offer = await cmc.readOffer(capabilityUrl);
+// offer.features.reach === true and offer.accessType === 'app': ask the user.
+
+const accepted = await cmc.acceptInvite(conn, capabilityUrl, {
+  scopeStreamId: ':_cmc:apps:my-app',
+  features: { reach: true }               // only when the user agreed
+});
+// The accept trigger carries features { chat, systemMessaging, reach: true }.
+// Throws CmcError 'cmc-reach-not-offered' before writing anything when the offer
+// does not carry reach, is not accessType 'app', is a membership, or could not be read.
+// listAcceptedRelationships() then shows features.reach as the core resolved it.
+```
+
+To turn it off, the accepting account writes a scope update on the relationship's collectors stream with `features: { reach: false }`. The core removes reach from its consent grant, deletes the reach accesses made through it, then tells the requesting core. It is never turned on again but by a new accept of an offer that carries it, so `turnReachOff` never sends `reach: true` nor any other feature (the server refuses those with `cmc-scope-update-feature-refused`). Personal token required.
+
+```js
+const [rel] = await cmc.listAcceptedRelationships(conn, { scopeStreamId: cmc.appScope('my-app') });
+const off = await cmc.turnReachOff(conn, {
+  scopeStreamId: rel.scopeStreamId,
+  peerSlug: cmc.counterpartySlug(rel.counterparty)
+  // or: collectorStreamId: ':_cmc:apps:my-app:collectors:<slug>'
+  // accessId: the consent grant (default: the relationship's grant of that stream)
+  // newPermissions: [...]                 // also change the grant's permissions
+});
+// off = { updateEventId, status, reachOff: true, dataGrantAccessId, dataGrantAccessRef, peerNotified }
+// peerNotified: false (+ deliveryFailure) = reach is off here, the requesting core not told yet.
+// Children left: status 'failed', childrenLeft: [accessId, ...], retrying: true.
+//   Reach is already off on the grant (no new reach access is admitted), but those
+//   reach accesses could not be deleted yet; the core retries the trigger by itself
+//   and tells the requesting core once they are gone. Do not write it again.
+// Other failures throw CmcError with the server's reason; 'cmc-scope-update-outcome-unknown'
+// = the wait ended before the core recorded an outcome.
+```
+
+The reach methods themselves (`cmc.reachRoster`, `cmc.reachAccess`) are API methods of the requesting core, called with the application's connection (`conn.api([{ method: 'cmc.reachAccess', params: { id, scope } }])`); their error ids are in `cmc.errorIds` (see the error id catalogue above), among them `REACH_FORBIDDEN`, `REACH_RATE_LIMITED` (with `data.reason: 'accepting-core-cap'`: wait the `Retry-After`, 60 s) and `REACH_STAMP_REFUSED` (`data.reason` `'disabled'`, `'reach-off'` or `'too-many'`).
 
 #### Accept hand-off (app without a personal token)
 

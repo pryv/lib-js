@@ -214,6 +214,23 @@ declare module '@pryv/cmc' {
     | 'cmc-scope-update-not-applied'
     | 'cmc-scope-update-outcome-unknown'
     | 'cmc-scope-request-delivery-pending'
+    | 'cmc-scope-update-feature-refused'
+    | 'cmc-scope-update-reach-children-left'
+    | 'cmc-reach-disabled'
+    | 'cmc-reach-forbidden'
+    | 'cmc-reach-unavailable'
+    | 'cmc-reach-scope-required'
+    | 'cmc-reach-permissions-not-subset'
+    | 'cmc-reach-expiry-out-of-range'
+    | 'cmc-reach-rate-limited'
+    | 'cmc-reach-in-flight'
+    | 'cmc-reach-peer-unreachable'
+    | 'cmc-reach-peer-rejected'
+    | 'cmc-reach-stamp-refused'
+    | 'cmc-reach-stamp-invalid'
+    | 'cmc-stamp-required'
+    | 'cmc-reach-child-update-refused'
+    | 'cmc-reach-not-offered'
     | 'cmc-accept-requires-personal-token'
     | 'cmc-capability-offer-too-large'
     | 'cmc-granted-permissions-not-subset'
@@ -280,6 +297,41 @@ declare module '@pryv/cmc' {
     readonly SCOPE_UPDATE_NOT_APPLIED: 'cmc-scope-update-not-applied';
     readonly SCOPE_UPDATE_OUTCOME_UNKNOWN: 'cmc-scope-update-outcome-unknown';
     readonly SCOPE_REQUEST_DELIVERY_PENDING: 'cmc-scope-request-delivery-pending';
+    // Relationship reach (open-pryv.io 2.0.0-rc.112)
+    /** 400 at write: a scope update set a feature other than `reach: false`; on the trigger: reach turned off from the requesting side. */
+    readonly SCOPE_UPDATE_FEATURE_REFUSED: 'cmc-scope-update-feature-refused';
+    /** Reach-off trigger `failed`: reach is off on the grant, some reach accesses are not deleted yet (`failure.detail = { accessId, accessIds }`); retried by the server. `turnReachOff` returns it as a state. */
+    readonly SCOPE_UPDATE_REACH_CHILDREN_LEFT: 'cmc-scope-update-reach-children-left';
+    /** 400: `cmc:reach:enabled` is off on the requesting core. */
+    readonly REACH_DISABLED: 'cmc-reach-disabled';
+    /** 403: the caller may not reach relationships (no `relationshipReach: allowed`). */
+    readonly REACH_FORBIDDEN: 'cmc-reach-forbidden';
+    /** 400: this caller cannot reach this entry now (one answer, no detail, on purpose). */
+    readonly REACH_UNAVAILABLE: 'cmc-reach-unavailable';
+    /** 400: the counterparty is reached in several scopes: name one. */
+    readonly REACH_SCOPE_REQUIRED: 'cmc-reach-scope-required';
+    /** 400: a permission that is not `read` on a named data stream, or one the grant does not read. */
+    readonly REACH_PERMISSIONS_NOT_SUBSET: 'cmc-reach-permissions-not-subset';
+    /** 400: `expireAfter` outside the core's bounds. */
+    readonly REACH_EXPIRY_OUT_OF_RANGE: 'cmc-reach-expiry-out-of-range';
+    /** 429 with `Retry-After`: the principal's budget is spent; `data.reason: 'accepting-core-cap'` (`Retry-After: 60`, from 2.0.0-rc.112): the accepting core holds as many live reach accesses of this relationship as it allows. */
+    readonly REACH_RATE_LIMITED: 'cmc-reach-rate-limited';
+    /** 429: another call for the same principal and relationship is running. */
+    readonly REACH_IN_FLIGHT: 'cmc-reach-in-flight';
+    /** 503: the accepting core could not be reached (`Retry-After` when known). */
+    readonly REACH_PEER_UNREACHABLE: 'cmc-reach-peer-unreachable';
+    /** 502: the accepting core refused (`data: { peerErrorId, httpStatus }`). */
+    readonly REACH_PEER_REJECTED: 'cmc-reach-peer-rejected';
+    /** 403 on the accepting core: `data.reason` `'disabled'`, `'reach-off'` or `'too-many'`. */
+    readonly REACH_STAMP_REFUSED: 'cmc-reach-stamp-refused';
+    /** 400 on the accepting core: the stamped access is not a read-only `shared` access within `maxTtl`. */
+    readonly REACH_STAMP_INVALID: 'cmc-reach-stamp-invalid';
+    /** 403 on the accepting core: an access created through a grant with reach, without a stamp. */
+    readonly STAMP_REQUIRED: 'cmc-stamp-required';
+    /** 403 on the accepting core: a reach access's permissions or expiry changed by another access than the personal one. */
+    readonly REACH_CHILD_UPDATE_REFUSED: 'cmc-reach-child-update-refused';
+    /** Client-side: `acceptInvite` asked for reach on an offer that does not carry it (or a membership, or an unreadable offer); nothing written. */
+    readonly REACH_NOT_OFFERED: 'cmc-reach-not-offered';
     readonly HANDLER_MISSING_CAPABILITY_ID: 'cmc-handler-missing-capability-id';
     readonly CHAT_DISABLED: 'cmc-chat-disabled';
     readonly SYSTEM_MESSAGING_DISABLED: 'cmc-system-messaging-disabled';
@@ -500,7 +552,8 @@ declare module '@pryv/cmc' {
     appCode: string | null;
     scopeStreamId: string;
     acceptedAt: number | null;
-    features: { chat: boolean; systemMessaging: boolean };
+    /** `reach`: the resolved relationship reach, as the core records it on the accept (from open-pryv.io 2.0.0-rc.112; absent on older accepts). */
+    features: { chat: boolean; systemMessaging: boolean; reach?: boolean };
     /**
      * Set by the server when the relationship has ended; null while it is
      * active. Listed only with `includeWithdrawn: true`.
@@ -553,7 +606,12 @@ declare module '@pryv/cmc' {
     title?: Record<string, string>;
     description?: Record<string, string>;
     consent?: Record<string, string>;
-    features?: { chat?: boolean; systemMessaging?: boolean };
+    /**
+     * `reach: true` offers relationship reach (open-pryv.io 2.0.0-rc.112): it
+     * holds only on a delegable invite (`accessType: 'app'`) whose accept also
+     * asks it (`acceptInvite` `opts.features.reach`).
+     */
+    features?: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
     /**
      * Unix seconds; omit for the 7-day default. Server bounds: single-use
      * [60s, 30d], open-link at least 60s with no upper bound. `null` (open-link
@@ -708,7 +766,8 @@ declare module '@pryv/cmc' {
     /** True when the requester asks to join the accepter's group (see `acceptMembership`). */
     membership: boolean;
     mode: CapabilityMode;
-    features: { chat?: boolean; systemMessaging?: boolean };
+    /** `reach: true`: the offer carries relationship reach (accept with `opts.features.reach`). */
+    features: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
   }>;
 
   /**
@@ -739,6 +798,14 @@ declare module '@pryv/cmc' {
   export function acceptInvite(conn: any, capabilityUrl: string, opts: {
     scopeStreamId: string;
     extra?: { chat?: boolean; systemMessaging?: boolean };
+    /**
+     * `reach: true` accepts with relationship reach (open-pryv.io
+     * 2.0.0-rc.112). Sent only when asked (never taken from the offer). Throws
+     * `cmc-reach-not-offered` without writing anything when the offer does not
+     * carry `request.features.reach: true` on an `accessType: 'app'` invite,
+     * is a membership, or could not be read. Turn it off with `turnReachOff`.
+     */
+    features?: { reach?: boolean };
     accessName?: string;
     /**
      * Grant only this subset of the offer (the offer must allow user choice;
@@ -908,6 +975,43 @@ declare module '@pryv/cmc' {
     peerNotified?: boolean;
     deliveryFailure?: { reason: string; detail?: any };
   }>;
+
+  export type CmcTurnReachOffResult = {
+    updateEventId: string;
+    /** 'pending' when waitForCompletion is false; the fields below are then absent. */
+    status: string;
+    /** True once reach is off on the consent grant (also with `childrenLeft`). */
+    reachOff?: true;
+    dataGrantAccessId?: string | null;
+    dataGrantAccessRef?: string | null;
+    /** With `newPermissions`: the user-facing permission set now in force. */
+    newPermissions?: Permission[];
+    /** False when the requesting core has not been told yet. */
+    peerNotified?: boolean;
+    deliveryFailure?: { reason: string; detail?: any };
+    /**
+     * Set when the trigger ended `cmc-scope-update-reach-children-left`: reach
+     * is off on the grant, these reach accesses are not deleted yet. The core
+     * retries by itself (`retrying: true`): do not write the trigger again.
+     */
+    childrenLeft?: string[];
+    retrying?: true;
+  };
+
+  /**
+   * Accepting side: turn relationship reach off with a
+   * `consent/scope-update-cmc` carrying `features: { reach: false }` on the
+   * relationship's collectors stream (personal token). Never turns reach on:
+   * that takes a new accept of an offer carrying it. Throws CmcError on the
+   * other failures.
+   */
+  export function turnReachOff(conn: any, params: (
+    | { collectorStreamId: string; scopeStreamId?: never; peerSlug?: never }
+    | { collectorStreamId?: never; scopeStreamId: string; peerSlug: string }
+  ) & {
+    accessId?: string;
+    newPermissions?: Permission[];
+  } & CmcScopeUpdateWaitOptions): Promise<CmcTurnReachOffResult>;
 
   // --- Group membership ---
 
