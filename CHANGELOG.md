@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Security
+
+- Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`
+  6.3.2 / 7.8.6 (under Babel, ESLint plugins and `c8`, GHSA-rfgr-cjwv-66j6, moderate), all within the declared
+  ranges. Test and build tooling only, no package change, nothing shipped is affected. `npm audit`: 0.
+
 ## 3.26.0 - 2026-12-18
 
 `pryv`, `@pryv/socket.io`, `@pryv/monitor`, `@pryv/encryption` 3.26.0 (`@pryv/delegation` 3.24.0 and `@pryv/cmc`
