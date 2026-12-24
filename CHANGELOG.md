@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### Security
+
+- Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`
+  6.3.2 / 7.8.6 (under Babel, ESLint plugins and `c8`, GHSA-rfgr-cjwv-66j6, moderate), all within the declared
+  ranges. Test and build tooling only, no package change, nothing shipped is affected. `npm audit`: 0.
+
+## @pryv/cmc 3.30.0 - 2026-12-24
+
+`@pryv/cmc` 3.30.0, for open-pryv.io 2.0.0-rc.112: accept an offer with relationship reach, `turnReachOff` for the
+accepting side, the relationship reach error ids and typings. Additive. The package now holds its sources only (its
+`files` list leaves `test/` out of the npm tarball). `pryv`, `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption`
+are unchanged at 3.26.0, `@pryv/delegation` at 3.24.0.
+
 ### Added
 
 - **`@pryv/cmc`: accept an offer with relationship reach** (open-pryv.io 2.0.0-rc.112). `acceptInvite(conn, url, {
@@ -32,12 +45,6 @@
 - **`@pryv/cmc` typings: `reach`** in `createInvite` `features`, `readOffer` `features`, `acceptInvite`
   `opts.features` and `RelationshipRecord.features` (as the core records it on the accept), plus `turnReachOff` and
   `CmcTurnReachOffResult`.
-
-### Security
-
-- Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`
-  6.3.2 / 7.8.6 (under Babel, ESLint plugins and `c8`, GHSA-rfgr-cjwv-66j6, moderate), all within the declared
-  ranges. Test and build tooling only, no package change, nothing shipped is affected. `npm audit`: 0.
 
 ## 3.26.0 - 2026-12-18
 
