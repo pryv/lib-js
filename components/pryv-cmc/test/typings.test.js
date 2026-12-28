@@ -55,7 +55,7 @@ describe('[CMCTY] typings', function () {
     expect(compile('reach.ts')).to.deep.equal([]);
   });
 
-  it('[AOFTY] acceptInvite: opts.pryv and opts.offer (the CmcOffer readOffer returned), the typed result features', function () {
+  it('[AOFTY] acceptInvite: opts.pryv and opts.offer (the CmcOffer readOffer returned), the CmcAcceptInviteResult', function () {
     expect(compile('acceptOffer.ts')).to.deep.equal([]);
   });
 

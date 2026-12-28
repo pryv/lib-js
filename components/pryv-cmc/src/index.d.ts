@@ -856,8 +856,10 @@ declare module '@pryv/cmc' {
      * one defaults `chat` / `systemMessaging` to true and carries `reach` only
      * when asked: see `listAcceptedRelationships` for what the core recorded).
      * When the offer could not be read: the completed trigger's features.
+     * Holds `{ chat?: boolean; systemMessaging?: boolean; reach?: boolean }`;
+     * typed `any` so existing callers keep compiling.
      */
-    features: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
+    features: any;
   }
 
   /**

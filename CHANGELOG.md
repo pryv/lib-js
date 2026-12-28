@@ -25,8 +25,8 @@
   is not an object is a usage error, before anything is read or written.
 - **`@pryv/cmc` typings: `acceptInvite` `opts.pryv` and `opts.offer`.** `pryv` (the pryv module used for the offer
   read, the same as `readOffer`'s `opts.pryv`) was accepted at runtime but not declared, so callers had to cast. The
-  offer type is now exported as `CmcOffer` (what `readOffer` resolves), and the result as `CmcAcceptInviteResult`,
-  whose `features` is typed `{ chat?, systemMessaging?, reach? }` instead of `any`.
+  offer type is now exported as `CmcOffer` (what `readOffer` resolves), and the result as `CmcAcceptInviteResult`
+  (its `features` stays `any`, documented as holding `{ chat?, systemMessaging?, reach? }`).
 
 ### Changed
 
