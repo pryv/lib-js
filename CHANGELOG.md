@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### Security
+
+- Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`
+  6.3.2 / 7.8.6 (under Babel, ESLint plugins and `c8`, GHSA-rfgr-cjwv-66j6, moderate), all within the declared
+  ranges. Test and build tooling only, no package change, nothing shipped is affected. `npm audit`: 0.
+
+## @pryv/cmc 3.30.1 - 2026-12-28
+
+`@pryv/cmc` 3.30.1: `acceptInvite` takes the offer already read (`opts.offer`) and declares `opts.pryv`; the result's
+`features` and the completion-poll errors documented. Additive, no server change needed. `pryv`, `@pryv/socket.io`,
+`@pryv/monitor` and `@pryv/encryption` are unchanged at 3.26.0, `@pryv/delegation` at 3.24.0.
+
 ### Added
 
 - **`@pryv/cmc` `acceptInvite` `opts.offer`: accept an offer already read.** Pass the object `readOffer` returned and
@@ -23,12 +35,6 @@
   the set the accept resolved. While waiting for completion, an `events.getOne` error on the trigger is thrown as is
   (the `PryvError` of `conn.apiOne`, not a `CmcError`, the server's error on `innerObject`), after the trigger was
   written. Behaviour unchanged.
-
-### Security
-
-- Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`
-  6.3.2 / 7.8.6 (under Babel, ESLint plugins and `c8`, GHSA-rfgr-cjwv-66j6, moderate), all within the declared
-  ranges. Test and build tooling only, no package change, nothing shipped is affected. `npm audit`: 0.
 
 ## @pryv/cmc 3.30.0 - 2026-12-24
 
