@@ -268,12 +268,25 @@ const offer = await cmc.readOffer(capabilityUrl);
 const accepted = await cmc.acceptInvite(conn, capabilityUrl, {
   scopeStreamId: ':_cmc:apps:my-app',      // REQUIRED — own scope stream where the trigger lands.
   extra: { chat: true, systemMessaging: true },
-  accessName: 'my-app-grant'
+  accessName: 'my-app-grant',
+  offer                                    // the offer read above: not read a second time
   // grantedPermissions: [...]             // a subset of the offer, when offer.allowUserChoice
 });
 // accepted = { acceptEventId, dataGrantAccessId, counterparty, features }
+// features: the offer's own request.features as the requester wrote it (offer.features),
+// keys it left out stay absent (often { chat, reach }, no systemMessaging), {} when none.
+// It is not the set the accept resolved; listAcceptedRelationships shows what the core recorded.
+// Without `offer`, acceptInvite reads the offer itself (`pryv`: the pryv module for that
+// read, as readOffer's opts.pryv). With it, the capability state, reach and counterparty
+// come from that object as is: a stale offer is the caller's responsibility, and the
+// server still enforces every check on the trigger.
 // Waits for Phase-2 completion by default (~50-200ms).
 // Pass `waitForCompletion: false` to return immediately as { ..., status: 'pending' }.
+// While waiting, an events.getOne error on the trigger is thrown as is: the PryvError
+// of conn.apiOne (not a CmcError), the server's error on err.innerObject (innerObject.id,
+// e.g. 'unknown-resource') and in the message. The trigger is already written then and its
+// id is not on the error: pass `waitForCompletion: false` and poll acceptEventId to keep it.
+// No completion within completionTimeoutMs: CmcError 'cmc-capability-timeout'.
 // Requires `conn` to be authenticated with a personal token (see hand-off helpers below).
 // A link the offer read shows already accepted (single-use) or withdrawn throws
 // CmcError 'cmc-capability-consumed' / 'cmc-capability-invalidated' before anything

@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc` `acceptInvite` `opts.offer`: accept an offer already read.** Pass the object `readOffer` returned and
+  the offer is not read a second time: the capability state, reach, membership and counterparty checks use it as
+  given. A stale offer (read before the link was accepted or withdrawn) is the caller's responsibility; the server
+  still enforces every check on the trigger. Without `opts.offer` the accept reads the offer as before. A value that
+  is not an object is a usage error, before anything is read or written.
+- **`@pryv/cmc` typings: `acceptInvite` `opts.pryv` and `opts.offer`.** `pryv` (the pryv module used for the offer
+  read, the same as `readOffer`'s `opts.pryv`) was accepted at runtime but not declared, so callers had to cast. The
+  offer type is now exported as `CmcOffer` (what `readOffer` resolves), and the result as `CmcAcceptInviteResult`,
+  whose `features` is typed `{ chat?, systemMessaging?, reach? }` instead of `any`.
+
+### Changed
+
+- **`@pryv/cmc` `acceptInvite` docs** (README and typings): the result's `features` is the offer's own
+  `request.features` as the requester wrote it (often `{ chat, reach }`, no `systemMessaging`; `{}` when none), not
+  the set the accept resolved. While waiting for completion, an `events.getOne` error on the trigger is thrown as is
+  (the `PryvError` of `conn.apiOne`, not a `CmcError`, the server's error on `innerObject`), after the trigger was
+  written. Behaviour unchanged.
+
 ### Security
 
 - Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`

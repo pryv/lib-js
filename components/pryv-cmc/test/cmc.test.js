@@ -3798,3 +3798,148 @@ describe('[CMCRH] @pryv/cmc relationship reach', function () {
     expect(cmc.errorIds.REACH_CHILD_UPDATE_REFUSED).to.equal('cmc-reach-child-update-refused');
   });
 });
+
+describe('[AOFR] acceptInvite with an offer already read (opts.offer) and opts.pryv', function () {
+  /**
+   * A `pryv` module that counts the capability connections it opens and reads
+   * one offer with `request` on each.
+   */
+  function countingPryv (request) {
+    const counter = { connections: 0 };
+    const stub = {
+      apiOne: async function (method, _params, expectedKey) {
+        if (method === 'events.get') {
+          return { events: [{ id: 'offer-1', content: { request } }] }[expectedKey];
+        }
+        throw new Error('unexpected method: ' + method);
+      },
+      service: { info: async () => ({ api: 'https://{username}.example.com/' }) },
+      accessInfo: async () => ({ user: { username: 'practice' }, clientData: { cmc: { capability: { mode: 'single-use', state: 'open' } } } })
+    };
+    counter.pryv = {
+      Connection: function () { counter.connections++; return stub; },
+      utils: { decomposeAPIEndpoint: () => ({ username: 'practice', host: 'example.com' }) }
+    };
+    return counter;
+  }
+  /** A `pryv` module that fails the test if the offer is read at all. */
+  function noReadPryv () {
+    return { Connection: function () { throw new Error('the offer was read again'); } };
+  }
+  const REQUEST = { permissions: [{ streamId: 'diary', level: 'read' }], accessType: 'app', features: { chat: true, reach: true } };
+  function acceptConn (finalContent) {
+    return makeStubConnection({
+      handlers: {
+        'events.create': function (params) {
+          return { event: { id: 'acc-o', streamIds: params.streamIds, content: { status: 'pending' } } };
+        },
+        'events.getOne': function () {
+          return { event: { id: 'acc-o', content: finalContent || { status: 'completed', dataGrantAccessId: 'grant-1' } } };
+        }
+      }
+    });
+  }
+  function creates (conn) {
+    return conn.calls.filter((c) => c.method === 'events.create');
+  }
+  async function rejection (promise) {
+    try {
+      await promise;
+    } catch (e) {
+      return e;
+    }
+    return null;
+  }
+
+  it('[AOFR1] without opts.offer the offer is read once through opts.pryv, as before', async function () {
+    const counter = countingPryv(REQUEST);
+    const conn = acceptConn();
+    const r = await cmc.acceptInvite(conn, 'https://c@x/', { scopeStreamId: ':_cmc:apps:my-app', pryv: counter.pryv });
+    expect(counter.connections).to.equal(1);
+    expect(r.counterparty.username).to.equal('practice');
+    expect(r.dataGrantAccessId).to.equal('grant-1');
+  });
+
+  it('[AOFR2] with the offer readOffer returned: no second read, same trigger, counterparty and features', async function () {
+    const counter = countingPryv(REQUEST);
+    const offer = await cmc.readOffer('https://c@x/', { pryv: counter.pryv });
+    expect(counter.connections).to.equal(1);
+    const conn = acceptConn();
+    const r = await cmc.acceptInvite(conn, 'https://c@x/', {
+      scopeStreamId: ':_cmc:apps:my-app', features: { reach: true }, offer, pryv: noReadPryv()
+    });
+    expect(counter.connections).to.equal(1);
+    expect(creates(conn)).to.have.length(1);
+    expect(creates(conn)[0].params.content).to.deep.equal({
+      capabilityUrl: 'https://c@x/', features: { chat: true, systemMessaging: true, reach: true }
+    });
+    expect(r.acceptEventId).to.equal('acc-o');
+    expect(r.counterparty).to.deep.equal({ username: 'practice', host: 'example.com', displayName: undefined });
+    // The offer's own features, as the requester wrote them: no systemMessaging key.
+    expect(r.features).to.deep.equal({ chat: true, reach: true });
+  });
+
+  it('[AOFR3] the reach check uses the given offer: an offer without reach throws cmc-reach-not-offered, nothing written', async function () {
+    const counter = countingPryv({ permissions: [], accessType: 'app' });
+    const offer = await cmc.readOffer('https://c@x/', { pryv: counter.pryv });
+    const conn = acceptConn();
+    const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+      scopeStreamId: ':_cmc:apps:my-app', features: { reach: true }, offer, pryv: noReadPryv()
+    }));
+    expect(err).to.be.instanceOf(cmc.CmcError);
+    expect(err.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+    expect(conn.calls).to.have.length(0);
+  });
+
+  it('[AOFR4] the capability state and membership checks use the given offer, nothing written', async function () {
+    const counter = countingPryv(REQUEST);
+    const offer = await cmc.readOffer('https://c@x/', { pryv: counter.pryv });
+    const conn = acceptConn();
+    const consumed = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+      scopeStreamId: ':_cmc:apps:my-app', offer: Object.assign({}, offer, { capabilityState: 'consumed' }), pryv: noReadPryv()
+    }));
+    expect(consumed.id).to.equal(cmc.errorIds.CAPABILITY_CONSUMED);
+    const membership = await rejection(cmc.acceptInvite(conn, 'https://c@x/', {
+      scopeStreamId: ':_cmc:apps:my-app', features: { reach: true }, offer: Object.assign({}, offer, { membership: true }), pryv: noReadPryv()
+    }));
+    expect(membership.id).to.equal(cmc.errorIds.REACH_NOT_OFFERED);
+    expect(membership.message).to.contain('membership');
+    expect(conn.calls).to.have.length(0);
+  });
+
+  it('[AOFR5] a stale offer is used as given: the trigger is written and the server decides', async function () {
+    const counter = countingPryv(REQUEST);
+    const offer = await cmc.readOffer('https://c@x/', { pryv: counter.pryv });
+    const conn = acceptConn({ status: 'failed', failure: { reason: cmc.errorIds.CAPABILITY_CONSUMED } });
+    const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', { scopeStreamId: ':_cmc:apps:my-app', offer }));
+    expect(creates(conn)).to.have.length(1);
+    expect(err).to.be.instanceOf(cmc.CmcError);
+    expect(err.id).to.equal(cmc.errorIds.CAPABILITY_CONSUMED);
+  });
+
+  it('[AOFR6] an opts.offer that is not an object is a usage error, nothing read or written', async function () {
+    for (const offer of ['https://c@x/', true, 3, []]) {
+      const conn = acceptConn();
+      const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', { scopeStreamId: ':_cmc:apps:my-app', offer, pryv: noReadPryv() }));
+      expect(err).to.be.instanceOf(Error);
+      expect(err.message).to.contain('opts.offer must be the object readOffer returned');
+      expect(conn.calls).to.have.length(0);
+    }
+  });
+
+  it('[AOFR7] while waiting, an events.getOne error on the trigger is thrown as is, after the trigger was written', async function () {
+    const counter = countingPryv(REQUEST);
+    const offer = await cmc.readOffer('https://c@x/', { pryv: counter.pryv });
+    const apiError = Object.assign(new Error('Error for api method: "events.getOne" >> unknown-resource: gone'), { innerObject: { id: 'unknown-resource' } });
+    const conn = makeStubConnection({
+      handlers: {
+        'events.create': { event: { id: 'acc-o', content: { status: 'pending' } } },
+        'events.getOne': { error: apiError }
+      }
+    });
+    const err = await rejection(cmc.acceptInvite(conn, 'https://c@x/', { scopeStreamId: ':_cmc:apps:my-app', offer }));
+    expect(err).to.equal(apiError);
+    expect(err).to.not.be.instanceOf(cmc.CmcError);
+    expect(creates(conn)).to.have.length(1);
+  });
+});

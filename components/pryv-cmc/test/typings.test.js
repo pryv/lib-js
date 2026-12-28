@@ -55,6 +55,10 @@ describe('[CMCTY] typings', function () {
     expect(compile('reach.ts')).to.deep.equal([]);
   });
 
+  it('[AOFTY] acceptInvite: opts.pryv and opts.offer (the CmcOffer readOffer returned), the typed result features', function () {
+    expect(compile('acceptOffer.ts')).to.deep.equal([]);
+  });
+
   it('[CMCTY6] errorIds: the declared constants are exactly the runtime ones, with the same values, each in CmcErrorId', function () {
     const declFile = path.join(__dirname, '../src/index.d.ts');
     const program = ts.createProgram([declFile], { noEmit: true, strict: true, skipLibCheck: true, types: [] });

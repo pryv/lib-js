@@ -745,7 +745,8 @@ declare module '@pryv/cmc' {
 
   // --- Level-1: consumer side ---
 
-  export function readOffer(capabilityUrl: string, opts?: { pryv?: any }): Promise<{
+  /** An offer as `readOffer` returns it; `acceptInvite` takes it back as `opts.offer`. */
+  export interface CmcOffer {
     requester: { username: string | null; host: string; displayName?: string };
     /**
      * The capability's state, read from its access: `'open'`, `'consumed'`
@@ -768,7 +769,10 @@ declare module '@pryv/cmc' {
     mode: CapabilityMode;
     /** `reach: true`: the offer carries relationship reach (accept with `opts.features.reach`). */
     features: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
-  }>;
+  }
+
+  /** `pryv`: the pryv module used to read the offer (otherwise `require('pryv')`). */
+  export function readOffer(capabilityUrl: string, opts?: { pryv?: any }): Promise<CmcOffer>;
 
   /**
    * Accept an offer. `opts.scopeStreamId` is REQUIRED — must be an
@@ -812,13 +816,49 @@ declare module '@pryv/cmc' {
      * `mandatory` entries cannot be left out). Omit to grant the whole offer.
      */
     grantedPermissions?: Permission[];
+    /** The pryv module used to read the offer, as `readOffer`'s `opts.pryv` (unused with `offer`). */
+    pryv?: any;
+    /**
+     * The offer `readOffer` returned for this `capabilityUrl`: the capability
+     * state, reach and counterparty checks use it as is and the offer is not
+     * read again. A stale offer (read before the link was accepted or
+     * withdrawn) is the caller's responsibility; the server still enforces
+     * every check on the trigger. Omit it to have the offer read here.
+     */
+    offer?: CmcOffer;
+    /**
+     * Default true: resolve once the trigger is `completed` (throws `CmcError`
+     * with the failure reason on `failed`, `cmc-capability-timeout` after
+     * `completionTimeoutMs`). An `events.getOne` error while polling the
+     * trigger is thrown as is: the `PryvError` of `conn.apiOne`, not a
+     * `CmcError`, with the server's error on `innerObject` (`innerObject.id`,
+     * e.g. `unknown-resource`) and in the message. The trigger was already
+     * written; its id is not on that error, so a caller that must keep it
+     * passes `false` and polls `acceptEventId` itself.
+     */
     waitForCompletion?: boolean;
     completionTimeoutMs?: number;
     completionPollIntervalMs?: number;
   }): Promise<
-    | { acceptEventId: string; dataGrantAccessId: string | null; counterparty: any; features: any; status: string }
-    | { acceptEventId: string; dataGrantAccessId: string | null; counterparty: any; features: any }
+    | CmcAcceptInviteResult & { status: string }
+    | CmcAcceptInviteResult
   >;
+
+  export interface CmcAcceptInviteResult {
+    acceptEventId: string;
+    dataGrantAccessId: string | null;
+    counterparty: any;
+    /**
+     * The offer's own `request.features` as the requester wrote it
+     * (`readOffer`'s `features`): keys it left out stay absent, so
+     * `systemMessaging` is usually missing and `{ chat, reach }` is typical;
+     * `{}` when the offer carries none. Not the set the accept resolved (that
+     * one defaults `chat` / `systemMessaging` to true and carries `reach` only
+     * when asked: see `listAcceptedRelationships` for what the core recorded).
+     * When the offer could not be read: the completed trigger's features.
+     */
+    features: { chat?: boolean; systemMessaging?: boolean; reach?: boolean };
+  }
 
   /**
    * Refuse an offer. `opts.scopeStreamId` is REQUIRED — same constraints

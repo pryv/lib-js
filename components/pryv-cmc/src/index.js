@@ -1540,14 +1540,34 @@ async function readOffer (capabilityUrl, opts) {
  * @param {Array<{streamId:string, level:string}>} [opts.grantedPermissions] - grant only
  *   this subset of the offer (the offer must allow user choice; `mandatory` entries
  *   cannot be left out). Omit to grant the whole offer.
+ * @param {Object} [opts.pryv]   - explicit pryv module for the offer read (as `readOffer`'s `opts.pryv`)
+ * @param {Object} [opts.offer]  - the object `readOffer` returned for this
+ *   `capabilityUrl`: used as is for the capability state, reach and
+ *   counterparty checks, and the offer is not read again. A stale offer
+ *   (read before the link was accepted or withdrawn) is the caller's
+ *   responsibility; the server still enforces every check on the trigger.
  * @param {boolean} [opts.waitForCompletion=true]
  * @param {number}  [opts.completionTimeoutMs=10000]
  * @param {number}  [opts.completionPollIntervalMs=200]
- * @returns {Promise<Object>}
+ * @returns {Promise<Object>} `{ acceptEventId, dataGrantAccessId, counterparty,
+ *   features }` (plus `status` without the wait). `features` is the offer's own
+ *   `request.features` as the requester wrote it (keys it left out stay absent,
+ *   `systemMessaging` included), not the set the accept resolved; `{}` when the
+ *   offer carries none. When the offer could not be read it falls back to the
+ *   completed trigger's features. While waiting, an `events.getOne` error on the
+ *   trigger is thrown as is (the `PryvError` of `conn.apiOne`, not a
+ *   `CmcError`); the trigger was already written by then.
  */
 async function acceptInvite (conn, capabilityUrl, opts) {
   opts = opts || {};
   requireAcceptScope(opts, 'acceptInvite');
+  if (opts.offer != null) {
+    // The caller already read the offer: use it as read, no second read.
+    if (typeof opts.offer !== 'object' || Array.isArray(opts.offer)) {
+      throw new Error('acceptInvite: opts.offer must be the object readOffer returned');
+    }
+    return acceptOffer(conn, capabilityUrl, opts, opts.offer);
+  }
   // Read the offer FIRST to capture counterparty identity (single-use
   // capabilities flip to 'consumed' on the first accept, so a second
   // read after submit would fail) and the capability state: a consumed
