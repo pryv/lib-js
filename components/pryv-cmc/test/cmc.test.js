@@ -723,7 +723,7 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
         inviteEventId: 'inv-open',
         mode: 'open-link',
         membership: false,
-        features: { chat: true, systemMessaging: true },
+        features: { chat: true, systemMessaging: true, reach: true },
         state: 'live',
         acceptedAt: 1700000500
       }
@@ -768,7 +768,7 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
         inviteEventId: 'inv-open',
         mode: 'open-link',
         membership: false,
-        features: { chat: true, systemMessaging: true },
+        features: { chat: true, systemMessaging: true, reach: true },
         state: 'live',
         acceptedAt: 1700000500,
         endedAt: null,
@@ -786,6 +786,8 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       expect(ended.relationships[0]).to.deep.include({
         relationshipEventId: 'cmcrl_bbbb', state: 'ended', endedAt: 1695000000, endedBy: 'counterparty', peerSlug: 'former--other-example-com'
       });
+      // a record written before reach existed reads reach false
+      expect(ended.relationships[0].features).to.deep.equal({ chat: false, systemMessaging: true, reach: false });
 
       const all = await cmc.listRelationships(conn, { scopeStreamId: TEAM_A, state: 'all' });
       expect(all.relationships).to.have.length(3);

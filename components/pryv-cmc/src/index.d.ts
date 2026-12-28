@@ -659,7 +659,8 @@ declare module '@pryv/cmc' {
     mode: CapabilityMode | null;
     /** True when this account joined `counterparty` (a group). */
     membership: boolean;
-    features: { chat: boolean; systemMessaging: boolean } | null;
+    /** `reach`: the relationship reach recorded on the accept; false on a record written before it. */
+    features: { chat: boolean; systemMessaging: boolean; reach: boolean } | null;
     /** A value a newer core may write is passed through. */
     state: RelationshipState | (string & {}) | null;
     /** Latest accept (seconds). */

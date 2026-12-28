@@ -15,6 +15,12 @@
   `cmc-reach-rate-limited` (the wait on `err.cause.innerObject.data.retryAfterSeconds`); other errors as is, among
   them `invalid-method` from an older core. Typings: `reachId`, `CmcReachIdEntry`. Additive.
 
+### Fixed
+
+- **`@pryv/cmc` `listRelationships`: `features.reach` is kept.** The record's `features` were read as
+  `{ chat, systemMessaging }` only, so an app could not see which relationships have reach before calling
+  `reachId`. Now `{ chat, systemMessaging, reach }`, `reach` false on a record written before reach existed.
+
 ### Security
 
 - Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`

@@ -1071,7 +1071,8 @@ function relationshipFromEvent (event) {
     try { peerSlug = counterpartySlug(counterparty); } catch (_e) { /* not slug-safe: no chat stream either */ }
   }
   const features = (c.features != null && typeof c.features === 'object')
-    ? { chat: c.features.chat === true, systemMessaging: c.features.systemMessaging === true }
+    // `reach`: absent on a record written before the feature, read false.
+    ? { chat: c.features.chat === true, systemMessaging: c.features.systemMessaging === true, reach: c.features.reach === true }
     : null;
   return {
     relationshipEventId: event.id,
