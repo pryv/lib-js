@@ -395,7 +395,8 @@ const errorIds = Object.freeze({
   // (`failure.detail = { accessId, accessIds }`). Retried by the server; a new
   // reach access is refused meanwhile. `turnReachOff` returns it as a state.
   SCOPE_UPDATE_REACH_CHILDREN_LEFT: 'cmc-scope-update-reach-children-left',
-  // Requesting core, `cmc.reachRoster` / `cmc.reachAccess` (`error.data.id`).
+  // Requesting core, `cmc.reachRoster` / `cmc.reachAccess` (`error.data.id`);
+  // `reachId` throws REACH_DISABLED and REACH_RATE_LIMITED too.
   // `cmc:reach:enabled` is off on this core (400).
   REACH_DISABLED: 'cmc-reach-disabled',
   // The caller may not reach relationships: no `relationshipReach: allowed` (403).
@@ -2220,6 +2221,58 @@ async function turnReachOff (conn, params) {
   return result;
 }
 
+/**
+ * Requesting side: the relationship reach ids of one relationship, named by
+ * the id of its record event (the `relationshipEventId` of
+ * `listRelationships`). Calls the core's `cmc.reachId` method (open-pryv.io
+ * 2.0.0-rc.114; `GET /{username}/cmc/reach/id` over HTTP) and resolves
+ * `{ id, scope, reach, sameCore }`: the counterparty's roster id (`p` + 26
+ * characters), the roster scope id (`g` + 26 characters), this side's reach
+ * (always true today) and whether the counterparty is hosted on this core.
+ * Hand `id` and `scope` to a tool that reaches the relationship
+ * (`cmc.reachAccess`). The answer never carries an endpoint, a token, a
+ * username, a host or a stream id, and the call creates no access.
+ *
+ * Any access that reads the record event may call it: the personal access,
+ * or an access with `read` on the relationship's scope stream;
+ * `relationshipReach` is not needed.
+ *
+ * Resolves `null` on the core's one refusal (`404 unknown-resource`): the
+ * record does not exist, is not a relationship record, is not readable by
+ * this access, is a membership, or the relationship has no reach. Throws
+ * `CmcError` for the other refusals (`err.id` the server's `error.data.id`):
+ * `cmc-reach-disabled` (reach is off on the core) and `cmc-reach-rate-limited`
+ * (the caller's reach budget is spent: wait
+ * `err.cause.innerObject.data.retryAfterSeconds`). Any other error is thrown
+ * as is (the `PryvError` of `conn.apiOne`): `invalid-parameters-format` for an
+ * id that is not a record id, `invalid-method` from a core older than
+ * 2.0.0-rc.114.
+ *
+ * @param {Object} conn                   requesting account's connection
+ * @param {string} relationshipEventId    - `cmcrl_` + 32 hexadecimal digits (optional `_1` to `_3` suffix)
+ * @returns {Promise<{id:string, scope:string, reach:boolean, sameCore:boolean}|null>}
+ */
+async function reachId (conn, relationshipEventId) {
+  if (typeof relationshipEventId !== 'string' || relationshipEventId.length === 0) {
+    throw new Error('reachId: relationshipEventId must be a non-empty string (listRelationships relationshipEventId)');
+  }
+  let entry;
+  try {
+    entry = await conn.apiOne('cmc.reachId', { relationshipEventId }, 'entry');
+  } catch (err) {
+    if (err != null && err.innerObject != null && err.innerObject.id === 'unknown-resource') return null;
+    const id = cmcIdFromApiError(err);
+    if (id != null) throw new CmcError('CMC reach id refused: ' + id, id, err);
+    throw err;
+  }
+  return {
+    id: entry.id,
+    scope: entry.scope,
+    reach: entry.reach === true,
+    sameCore: entry.sameCore === true
+  };
+}
+
 // Default wait for scope triggers. Must exceed the core's single outbound
 // delivery attempt (15 s by default): the grant is applied before delivery, so
 // giving up earlier would report a failure for a change that happened.
@@ -3209,6 +3262,7 @@ module.exports = {
   acceptScopeUpdate,
   refuseScopeUpdate,
   turnReachOff,
+  reachId,
   // group membership
   requestMembership,
   waitForMembership,

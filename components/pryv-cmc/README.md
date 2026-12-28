@@ -373,6 +373,20 @@ const off = await cmc.turnReachOff(conn, {
 // = the wait ended before the core recorded an outcome.
 ```
 
+On the **requesting** account, an application that shows relationships from their records (`listRelationships`) gets the reach ids of one of them with `reachId` (server-side open-pryv.io 2.0.0-rc.114, `cmc.reachId`), to hand to a tool that reaches it. Any access that reads the record may call it (the personal access, or `read` on the relationship's scope stream); `relationshipReach` is not needed.
+
+```js
+const { relationships } = await cmc.listRelationships(conn, { scopeStreamId: ':_cmc:apps:my-app' });
+const ids = await cmc.reachId(conn, relationships[0].relationshipEventId);
+// ids = { id, scope, reach: true, sameCore }: the roster id ('p…') and scope ('g…') of
+// cmc.reachRoster for that relationship; never an endpoint, token, username, host or stream id.
+// null: the core's one refusal (404 unknown-resource): no such record, not readable by this
+// access, a membership, or no reach on the relationship.
+// Throws CmcError 'cmc-reach-disabled' (reach off on the core) or 'cmc-reach-rate-limited'
+// (wait err.cause.innerObject.data.retryAfterSeconds); other errors as is, among them
+// 'invalid-method' from a core older than 2.0.0-rc.114.
+```
+
 The reach methods themselves (`cmc.reachRoster`, `cmc.reachAccess`) are API methods of the requesting core, called with the application's connection (`conn.api([{ method: 'cmc.reachAccess', params: { id, scope } }])`); their error ids are in `cmc.errorIds` (see the error id catalogue above), among them `REACH_FORBIDDEN`, `REACH_RATE_LIMITED` (with `data.reason: 'accepting-core-cap'`: wait the `Retry-After`, 60 s) and `REACH_STAMP_REFUSED` (`data.reason` `'disabled'`, `'reach-off'` or `'too-many'`).
 
 #### Accept hand-off (app without a personal token)

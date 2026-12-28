@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@pryv/cmc` `reachId(conn, relationshipEventId)`: the reach ids of one relationship** (open-pryv.io
+  2.0.0-rc.114, `cmc.reachId`). On the requesting account, names a relationship by its record event id (the
+  `relationshipEventId` of `listRelationships`) and resolves `{ id, scope, reach, sameCore }`, the roster id and
+  scope `cmc.reachRoster` gives for it, to hand to a tool that reaches it. Any access that reads the record may call
+  it; `relationshipReach` is not needed. Resolves `null` on the core's one refusal (404 `unknown-resource`: no such
+  record, not readable by the access, a membership, or no reach). Throws `CmcError` `cmc-reach-disabled` or
+  `cmc-reach-rate-limited` (the wait on `err.cause.innerObject.data.retryAfterSeconds`); other errors as is, among
+  them `invalid-method` from an older core. Typings: `reachId`, `CmcReachIdEntry`. Additive.
+
 ### Security
 
 - Dev dependencies: the lockfile takes `parse5` 8.1.1 (under `jsdom`, GHSA-wp8c-jm64-5g84, high) and `semver`

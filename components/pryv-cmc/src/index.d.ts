@@ -1055,6 +1055,30 @@ declare module '@pryv/cmc' {
     newPermissions?: Permission[];
   } & CmcScopeUpdateWaitOptions): Promise<CmcTurnReachOffResult>;
 
+  /** The relationship reach ids of one relationship (`reachId`), the values `cmc.reachRoster` gives for it. */
+  export type CmcReachIdEntry = {
+    /** The counterparty's roster id (`p` + 26 characters), meaningless outside this account. */
+    id: string;
+    /** The roster scope id (`g` + 26 characters). */
+    scope: string;
+    /** This side's reach (always true today: a relationship without reach resolves null). */
+    reach: boolean;
+    /** The counterparty is hosted on this core. */
+    sameCore: boolean;
+  };
+
+  /**
+   * Requesting side: the reach ids of one relationship, named by its record
+   * event id (`RelationshipRosterEntry.relationshipEventId`), through the
+   * core's `cmc.reachId` (open-pryv.io 2.0.0-rc.114). Any access that reads the
+   * record may call it. Resolves null on the core's one refusal (404
+   * `unknown-resource`: not found, not readable, a membership, or no reach).
+   * Throws `CmcError` `cmc-reach-disabled` / `cmc-reach-rate-limited` (wait
+   * `err.cause.innerObject.data.retryAfterSeconds`); other errors as is (the
+   * `PryvError` of `conn.apiOne`, e.g. `invalid-method` from an older core).
+   */
+  export function reachId(conn: any, relationshipEventId: string): Promise<CmcReachIdEntry | null>;
+
   // --- Group membership ---
 
   /** Member side: a membership request ready to hand to a group administrator. */

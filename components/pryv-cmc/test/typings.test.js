@@ -51,7 +51,7 @@ describe('[CMCTY] typings', function () {
     expect(compile('sentBy.ts')).to.deep.equal([]);
   });
 
-  it('[CMCTY7] relationship reach: invite and accept features, turnReachOff params and result, reach error ids', function () {
+  it('[CMCTY7] relationship reach: invite and accept features, turnReachOff params and result, reachId, reach error ids', function () {
     expect(compile('reach.ts')).to.deep.equal([]);
   });
 

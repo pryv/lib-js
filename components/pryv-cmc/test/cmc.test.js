@@ -3788,6 +3788,68 @@ describe('[CMCRH] @pryv/cmc relationship reach', function () {
     });
   });
 
+  describe('[CMCRHI] reachId', function () {
+    const REL_ID = 'cmcrl_' + '0123456789abcdef'.repeat(2);
+    const ENTRY = { id: 'p' + 'a'.repeat(26), scope: 'g' + 'b'.repeat(26), reach: true, sameCore: false };
+    /** An API error as `conn.apiOne` throws it: the server's error on `innerObject`. */
+    function apiError (id, data) {
+      const inner = { id, message: 'server says ' + id };
+      if (data !== undefined) inner.data = data;
+      return Object.assign(new Error('Error for api method: "cmc.reachId" >> ' + id), { innerObject: inner });
+    }
+    function idConn (answer) {
+      return makeStubConnection({ handlers: { 'cmc.reachId': answer } });
+    }
+
+    it('[CMCRHI1] calls cmc.reachId with the record id and resolves the entry\'s four fields', async function () {
+      const conn = idConn({ entry: Object.assign({ extra: 'dropped' }, ENTRY) });
+      const r = await cmc.reachId(conn, REL_ID);
+      expect(conn.calls).to.deep.equal([{ method: 'cmc.reachId', params: { relationshipEventId: REL_ID }, expectedKey: 'entry' }]);
+      expect(r).to.deep.equal(ENTRY);
+    });
+
+    it('[CMCRHI2] the core\'s one refusal (404 unknown-resource) resolves null', async function () {
+      const conn = idConn({ error: apiError('unknown-resource') });
+      expect(await cmc.reachId(conn, REL_ID + '_2')).to.equal(null);
+      expect(conn.calls).to.have.length(1);
+    });
+
+    it('[CMCRHI3] reach off on the core: CmcError cmc-reach-disabled, the API error as cause', async function () {
+      const err0 = apiError('invalid-operation', { id: 'cmc-reach-disabled' });
+      const err = await rejection(cmc.reachId(idConn({ error: err0 }), REL_ID));
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal(cmc.errorIds.REACH_DISABLED);
+      expect(err.cause).to.equal(err0);
+    });
+
+    it('[CMCRHI4] budget spent: CmcError cmc-reach-rate-limited, the wait on cause.innerObject.data', async function () {
+      const err = await rejection(cmc.reachId(idConn({ error: apiError('too-many-requests', { retryAfterSeconds: 7, id: 'cmc-reach-rate-limited' }) }), REL_ID));
+      expect(err).to.be.instanceOf(cmc.CmcError);
+      expect(err.id).to.equal(cmc.errorIds.REACH_RATE_LIMITED);
+      expect(err.cause.innerObject.data.retryAfterSeconds).to.equal(7);
+    });
+
+    it('[CMCRHI5] other errors are thrown as is: invalid-method (older core), invalid-parameters-format', async function () {
+      for (const id of ['invalid-method', 'invalid-parameters-format']) {
+        const err0 = apiError(id);
+        const err = await rejection(cmc.reachId(idConn({ error: err0 }), REL_ID));
+        expect(err).to.equal(err0);
+        expect(err).to.not.be.instanceOf(cmc.CmcError);
+      }
+    });
+
+    it('[CMCRHI6] a missing or non-string id is a usage error, nothing called', async function () {
+      const conn = idConn({ entry: ENTRY });
+      for (const bad of [undefined, null, '', 42, { relationshipEventId: REL_ID }]) {
+        const err = await rejection(cmc.reachId(conn, bad));
+        expect(err).to.be.instanceOf(Error);
+        expect(err).to.not.be.instanceOf(cmc.CmcError);
+        expect(err.message).to.contain('reachId: relationshipEventId must be a non-empty string');
+      }
+      expect(conn.calls).to.have.length(0);
+    });
+  });
+
   it('[CMCRHE] errorIds mirror the server\'s reach ids', function () {
     expect(cmc.errorIds.SCOPE_UPDATE_FEATURE_REFUSED).to.equal('cmc-scope-update-feature-refused');
     expect(cmc.errorIds.SCOPE_UPDATE_REACH_CHILDREN_LEFT).to.equal('cmc-scope-update-reach-children-left');

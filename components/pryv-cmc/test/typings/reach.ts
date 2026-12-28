@@ -3,8 +3,8 @@
  * [BSD-3-Clause](https://github.com/pryv/lib-js/blob/master/LICENSE)
  */
 // Compiled (never run) by typings.test.js: relationship reach on accept and turned off.
-import { createInvite, readOffer, acceptInvite, turnReachOff, listAcceptedRelationships, counterpartySlug, errorIds, CmcError } from '@pryv/cmc';
-import type { CmcTurnReachOffResult, CmcErrorId } from '@pryv/cmc';
+import { createInvite, readOffer, acceptInvite, turnReachOff, listAcceptedRelationships, listRelationships, reachId, counterpartySlug, errorIds, CmcError } from '@pryv/cmc';
+import type { CmcTurnReachOffResult, CmcErrorId, CmcReachIdEntry } from '@pryv/cmc';
 
 declare const conn: any;
 const seen: unknown[] = [];
@@ -18,6 +18,16 @@ export async function providerSide (): Promise<void> {
     accessType: 'app',
     features: { reach: true }
   });
+}
+
+export async function requestingSide (): Promise<void> {
+  const { relationships } = await listRelationships(conn, { scopeStreamId: ':_cmc:apps:practice' });
+  try {
+    const ids: CmcReachIdEntry | null = await reachId(conn, relationships[0].relationshipEventId);
+    if (ids != null) seen.push(ids.id, ids.scope, ids.reach === true, ids.sameCore === true);
+  } catch (err) {
+    if (err instanceof CmcError && err.id === errorIds.REACH_RATE_LIMITED) seen.push(err.id);
+  }
 }
 
 export async function consumerSide (url: string): Promise<void> {
