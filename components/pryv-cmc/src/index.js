@@ -223,7 +223,7 @@ function isAppNestedPluginStream (streamId) {
  * so refuses as a name a client gives (`cmc-reserved-access-name`): any name
  * starting with `cmc-back-channel-`, and any `cmc:<x>:<y>@<z>` or
  * `cmc-member:<x>:<y>@<z>` (the default data grant name). Mirrors the
- * server's rule (the open-pryv.io release after 2.0.0-rc.113); an older core
+ * server's rule (the open-pryv.io release after 2.0.0-rc.114); an older core
  * takes such a name, or answers `item-already-exists` when an access holds it.
  */
 function isReservedAccessName (name) {
