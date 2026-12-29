@@ -170,6 +170,23 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.getAppCode('fertility')).to.equal(null);
     });
 
+    it('[CMCXPR] isReservedAccessName matches the shapes the server reserves', function () {
+      // Same rule as the server: any back-channel prefix; `cmc:` and `cmc-member:`
+      // only with a second `:` and an `@`.
+      expect(cmc.isReservedAccessName('cmc-back-channel-')).to.equal(true);
+      expect(cmc.isReservedAccessName('cmc-back-channel-alice--pryv-me')).to.equal(true);
+      expect(cmc.isReservedAccessName('cmc:my-app:alice@pryv.me')).to.equal(true);
+      expect(cmc.isReservedAccessName('cmc-member:my-app:alice@pryv.me')).to.equal(true);
+      expect(cmc.isReservedAccessName('cmc:my-app:alice')).to.equal(false);
+      expect(cmc.isReservedAccessName('cmc:my-app@pryv.me')).to.equal(false);
+      expect(cmc.isReservedAccessName('cmc-member:alice@pryv.me')).to.equal(false);
+      expect(cmc.isReservedAccessName('my-app-grant')).to.equal(false);
+      expect(cmc.isReservedAccessName('x-cmc:my-app:alice@pryv.me')).to.equal(false);
+      expect(cmc.isReservedAccessName('cmc-back-channel')).to.equal(false);
+      expect(cmc.isReservedAccessName(undefined)).to.equal(false);
+      expect(cmc.isReservedAccessName(42)).to.equal(false);
+    });
+
     it('[CMCXPD] parseChatStreamId extracts scope + counterparty', function () {
       const r = cmc.parseChatStreamId(':_cmc:apps:my-app:campaign-2026:chats:alice--pryv-me');
       expect(r.appCode).to.equal('my-app');
@@ -273,6 +290,7 @@ describe('[CMCX] @pryv/cmc Level-0 helpers', function () {
       expect(cmc.errorIds.MINT_MISSING_USER).to.equal('cmc-mint-missing-user');
       expect(cmc.errorIds.CAPABILITY_REQUEST_APP_SCOPE_REQUIRED).to.equal('cmc-capability-request-app-scope-required');
       expect(cmc.errorIds.CAPABILITY_REQUEST_APP_ID_INVALID).to.equal('cmc-capability-request-app-id-invalid');
+      expect(cmc.errorIds.RESERVED_ACCESS_NAME).to.equal('cmc-reserved-access-name');
       // Every value is a distinct id.
       const values = Object.values(cmc.errorIds);
       expect(new Set(values).size).to.equal(values.length);
@@ -1163,6 +1181,71 @@ describe('[CMCL1] @pryv/cmc Level-1 protocol functions', function () {
       } catch (e) { err = e; }
       expect(err).to.be.instanceOf(cmc.CmcError);
       expect(err.id).to.equal('cmc-system-counterparty-access-not-found');
+    });
+  });
+
+  describe('[CMCL1RN] accept helpers refuse a reserved access name before anything is written', function () {
+    const RESERVED = ['cmc-back-channel-alice--pryv-me', 'cmc:my-app:alice@pryv.me', 'cmc-member:my-app:alice@pryv.me'];
+
+    async function expectReserved (promise) {
+      let thrown = null;
+      try { await promise; } catch (e) { thrown = e; }
+      expect(thrown).to.be.instanceOf(cmc.CmcError);
+      expect(thrown.id).to.equal(cmc.errorIds.RESERVED_ACCESS_NAME);
+    }
+
+    it('[CMCL1RNA] acceptInvite and acceptMembership throw cmc-reserved-access-name, no call made, no offer read', async function () {
+      let offerReads = 0;
+      const pryvStub = {
+        Connection: function () {
+          return { apiOne: async function () { offerReads += 1; throw new Error('offer read must not happen'); } };
+        }
+      };
+      for (const accessName of RESERVED) {
+        const conn = makeStubConnection({ handlers: {} });
+        await expectReserved(cmc.acceptInvite(conn, 'http://127.0.0.1:0/invalid/', {
+          scopeStreamId: ':_cmc:apps:test', accessName, pryv: pryvStub
+        }));
+        await expectReserved(cmc.acceptInvite(conn, 'http://127.0.0.1:0/invalid/', {
+          scopeStreamId: ':_cmc:apps:test', accessName, offer: { capabilityState: 'active' }
+        }));
+        await expectReserved(cmc.acceptMembership(conn, 'http://127.0.0.1:0/invalid/', {
+          scopeStreamId: ':_cmc:apps:test', accessName, pryv: pryvStub
+        }));
+        expect(conn.calls).to.have.length(0);
+      }
+      expect(offerReads).to.equal(0);
+    });
+
+    it('[CMCL1RNB] requestAcceptUrl throws cmc-reserved-access-name; another name passes', function () {
+      const base = {
+        authUrl: 'https://access.pryv.me/access/v3/cmc-accept',
+        pryvApi: 'https://reg.pryv.me/',
+        capabilityUrl: 'https://AbCdEf@example.com/',
+        scopeStreamId: ':_cmc:apps:my-app'
+      };
+      for (const accessName of RESERVED) {
+        let thrown = null;
+        try { cmc.requestAcceptUrl(Object.assign({}, base, { accessName })); } catch (e) { thrown = e; }
+        expect(thrown).to.be.instanceOf(cmc.CmcError);
+        expect(thrown.id).to.equal(cmc.errorIds.RESERVED_ACCESS_NAME);
+      }
+      const u = new URL(cmc.requestAcceptUrl(Object.assign({}, base, { accessName: 'cmc:my-app:alice' })));
+      expect(u.searchParams.get('accessName')).to.equal('cmc:my-app:alice');
+    });
+
+    it('[CMCL1RNC] acceptInvite sends a name of another shape as given', async function () {
+      const conn = makeStubConnection({
+        handlers: {
+          'events.create': function (params) {
+            return { event: { id: 'acc-rn', streamIds: params.streamIds, content: { status: 'pending' } } };
+          }
+        }
+      });
+      await cmc.acceptInvite(conn, 'http://127.0.0.1:0/invalid/', {
+        scopeStreamId: ':_cmc:apps:test', accessName: 'my-app-grant', waitForCompletion: false, pryv: offlinePryvOfferReadFails()
+      });
+      expect(conn.calls[0].params.content.accessName).to.equal('my-app-grant');
     });
   });
 

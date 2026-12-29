@@ -219,6 +219,32 @@ function isAppNestedPluginStream (streamId) {
 }
 
 /**
+ * Whether `name` has a shape the server gives a relationship's accesses, and
+ * so refuses as a name a client gives (`cmc-reserved-access-name`): any name
+ * starting with `cmc-back-channel-`, and any `cmc:<x>:<y>@<z>` or
+ * `cmc-member:<x>:<y>@<z>` (the default data grant name). Mirrors the
+ * server's rule (the open-pryv.io release after 2.0.0-rc.113); an older core
+ * takes such a name, or answers `item-already-exists` when an access holds it.
+ */
+function isReservedAccessName (name) {
+  if (typeof name !== 'string') return false;
+  if (name.startsWith('cmc-back-channel-')) return true;
+  for (const prefix of ['cmc:', 'cmc-member:']) {
+    if (name.startsWith(prefix) && name.indexOf(':', prefix.length) !== -1 && name.includes('@')) return true;
+  }
+  return false;
+}
+
+/** Throw before anything is written when a helper is given a reserved access name. */
+function assertAccessNameAllowed (accessName, fnName) {
+  if (isReservedAccessName(accessName)) {
+    throw new CmcError(fnName + ': accessName ' + JSON.stringify(accessName) +
+      ' has the shape of a name the server gives a relationship\'s accesses; choose another name',
+    errorIds.RESERVED_ACCESS_NAME);
+  }
+}
+
+/**
  * Extract the app-code segment from `:_cmc:apps:<app-code>[:...]`.
  * Returns null for ids that aren't under `:_cmc:apps:`.
  */
@@ -351,6 +377,14 @@ const errorIds = Object.freeze({
   // requestEventId, features); allowing user-set values would let an
   // app forge a counterparty role and bypass the handshake.
   CLIENTDATA_CMC_FORBIDDEN: 'cmc-clientdata-cmc-forbidden',
+  // An access name of the shapes the plugin gives a relationship's accesses
+  // (`isReservedAccessName`): refused 400 `invalid-operation` with this
+  // `data.id` by accesses.create, an accesses.update changing the name, an
+  // accept trigger's `content.accessName` and an access request's
+  // `cmcInvites[].accessName`, for every token, whether such an access
+  // exists or not. Also thrown client-side by the accept helpers before
+  // anything is written.
+  RESERVED_ACCESS_NAME: 'cmc-reserved-access-name',
   // streams.delete reject on the five reserved CMC parents +
   // :_cmc:_internal:* + plugin-managed chats/collectors segments —
   // even from a personal token. Deleting :_cmc: would silently break
@@ -1538,7 +1572,10 @@ async function readOffer (capabilityUrl, opts) {
  *   carry `request.features.reach: true` on a delegable invite
  *   (`accessType: 'app'`), is a membership, or could not be read. Turn it off
  *   later with `turnReachOff`.
- * @param {string} [opts.accessName]
+ * @param {string} [opts.accessName] - name of the data grant (default: the
+ *   server's `cmc:<app-code>:<username>@<host>`). A name of the shapes the
+ *   server reserves for a relationship's accesses (`isReservedAccessName`)
+ *   throws `cmc-reserved-access-name` before anything is read or written.
  * @param {Array<{streamId:string, level:string}>} [opts.grantedPermissions] - grant only
  *   this subset of the offer (the offer must allow user choice; `mandatory` entries
  *   cannot be left out). Omit to grant the whole offer.
@@ -1563,6 +1600,7 @@ async function readOffer (capabilityUrl, opts) {
 async function acceptInvite (conn, capabilityUrl, opts) {
   opts = opts || {};
   requireAcceptScope(opts, 'acceptInvite');
+  assertAccessNameAllowed(opts.accessName, 'acceptInvite');
   if (opts.offer != null) {
     // The caller already read the offer: use it as read, no second read.
     if (typeof opts.offer !== 'object' || Array.isArray(opts.offer)) {
@@ -2615,7 +2653,9 @@ async function leaveMembership (conn, params) {
  * @param {Object} opts
  * @param {string} opts.scopeStreamId      - REQUIRED. Group's `:_cmc:apps:<app>[:...]` stream where the accept lands.
  * @param {string[]} [opts.grantedScopes]  - team stream ids to grant (default: all requested)
- * @param {string} [opts.accessName]
+ * @param {string} [opts.accessName]     - name of the membership access (default:
+ *   the server's `cmc-member:<app-code>:<username>@<host>`); a reserved shape
+ *   throws `cmc-reserved-access-name` before anything is read or written.
  * @param {boolean} [opts.waitForCompletion=true]
  * @param {number}  [opts.completionTimeoutMs=10000]
  * @param {number}  [opts.completionPollIntervalMs=200]
@@ -2624,6 +2664,7 @@ async function leaveMembership (conn, params) {
 async function acceptMembership (conn, capabilityUrl, opts) {
   opts = opts || {};
   requireAcceptScope(opts, 'acceptMembership');
+  assertAccessNameAllowed(opts.accessName, 'acceptMembership');
   const offer = await readOffer(capabilityUrl, opts);
   // The state first: on a used or withdrawn request it is the useful error.
   assertCapabilityAnswerable(offer, 'accept');
@@ -2871,7 +2912,8 @@ function isFromPopup (ev, popup, expectedOrigin) {
  * @param {string} opts.pryvApi         - recipient's Pryv API base (e.g. `https://reg.pryv.me/`).
  * @param {string} opts.capabilityUrl   - capability URL from the requester's invite.
  * @param {string} opts.scopeStreamId   - recipient's `:_cmc:apps:<app>[:...]` stream.
- * @param {string} [opts.accessName]    - optional override for the data-grant access name.
+ * @param {string} [opts.accessName]    - optional override for the data-grant access name; a
+ *   reserved shape (`isReservedAccessName`) throws `cmc-reserved-access-name`.
  * @param {string} [opts.returnUrl]     - for redirect-mode flows; the page navigates here with `?cmcAcceptResult=<json>`.
  * @returns {string}
  */
@@ -2890,6 +2932,7 @@ function requestAcceptUrl (opts) {
   if (typeof opts.pryvApi !== 'string' || opts.pryvApi.length === 0) {
     throw new Error('requestAcceptUrl: opts.pryvApi required');
   }
+  assertAccessNameAllowed(opts.accessName, 'requestAcceptUrl');
   const q = [
     'capabilityUrl=' + encodeURIComponent(opts.capabilityUrl),
     'scopeStreamId=' + encodeURIComponent(opts.scopeStreamId),
@@ -3239,6 +3282,7 @@ module.exports = {
   // classification + parsing
   isCmcStreamId,
   isAppNestedPluginStream,
+  isReservedAccessName,
   getAppCode,
   parseChatStreamId,
   parseCollectorStreamId,

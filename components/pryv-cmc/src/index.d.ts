@@ -74,6 +74,11 @@ declare module '@pryv/cmc' {
   // --- Classification + parsing ---
   export function isCmcStreamId(streamId: string): boolean;
   export function isAppNestedPluginStream(streamId: string): boolean;
+  /**
+   * Whether the server refuses `name` as an access name a client gives (`cmc-reserved-access-name`):
+   * any `cmc-back-channel-...`, and any `cmc:<x>:<y>@<z>` / `cmc-member:<x>:<y>@<z>`.
+   */
+  export function isReservedAccessName(name: unknown): boolean;
   export function getAppCode(streamId: string): string | null;
   export function parseChatStreamId(streamId: string): CmcParsedStreamId | null;
   export function parseCollectorStreamId(streamId: string): CmcParsedStreamId | null;
@@ -199,6 +204,7 @@ declare module '@pryv/cmc' {
     | 'cmc-chat-disabled'
     | 'cmc-system-messaging-disabled'
     | 'cmc-clientdata-cmc-forbidden'
+    | 'cmc-reserved-access-name'
     | 'cmc-reserved-stream-undeletable'
     | 'cmc-counterparty-identity-missing'
     | 'cmc-scope-request-not-found'
@@ -336,6 +342,13 @@ declare module '@pryv/cmc' {
     readonly CHAT_DISABLED: 'cmc-chat-disabled';
     readonly SYSTEM_MESSAGING_DISABLED: 'cmc-system-messaging-disabled';
     readonly CLIENTDATA_CMC_FORBIDDEN: 'cmc-clientdata-cmc-forbidden';
+    /**
+     * 400 `invalid-operation` (this `data.id`): an access name of the shapes the server gives a
+     * relationship's accesses (`isReservedAccessName`), on `accesses.create`, an `accesses.update`
+     * changing the name, an accept's `accessName` or `cmcInvites[].accessName`. Also thrown
+     * client-side by `acceptInvite`, `acceptMembership` and `requestAcceptUrl`.
+     */
+    readonly RESERVED_ACCESS_NAME: 'cmc-reserved-access-name';
     readonly RESERVED_STREAM_UNDELETABLE: 'cmc-reserved-stream-undeletable';
     readonly COUNTERPARTY_IDENTITY_MISSING: 'cmc-counterparty-identity-missing';
     readonly ACCEPT_REQUIRES_PERSONAL_TOKEN: 'cmc-accept-requires-personal-token';
@@ -811,6 +824,10 @@ declare module '@pryv/cmc' {
      * is a membership, or could not be read. Turn it off with `turnReachOff`.
      */
     features?: { reach?: boolean };
+    /**
+     * Name of the data grant (default: the server's `cmc:<app-code>:<username>@<host>`). A reserved
+     * shape (`isReservedAccessName`) throws `cmc-reserved-access-name` before anything is written.
+     */
     accessName?: string;
     /**
      * Grant only this subset of the offer (the offer must allow user choice;
@@ -1177,6 +1194,7 @@ declare module '@pryv/cmc' {
     scopeStreamId: string;
     /** Team stream ids to grant, a subset of those requested (default: all). */
     grantedScopes?: string[];
+    /** Name of the membership access; a reserved shape throws `cmc-reserved-access-name`. */
     accessName?: string;
     waitForCompletion?: boolean;
     completionTimeoutMs?: number;
@@ -1276,6 +1294,7 @@ declare module '@pryv/cmc' {
     pryvApi: string;
     capabilityUrl: string;
     scopeStreamId: string;
+    /** Data grant name; a reserved shape (`isReservedAccessName`) throws `cmc-reserved-access-name`. */
     accessName?: string;
     returnUrl?: string;
   };

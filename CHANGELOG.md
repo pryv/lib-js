@@ -14,6 +14,17 @@
   record, not readable by the access, a membership, or no reach). Throws `CmcError` `cmc-reach-disabled` or
   `cmc-reach-rate-limited` (the wait on `err.cause.innerObject.data.retryAfterSeconds`); other errors as is, among
   them `invalid-method` from an older core. Typings: `reachId`, `CmcReachIdEntry`. Additive.
+- **`@pryv/cmc` `errorIds.RESERVED_ACCESS_NAME` (`'cmc-reserved-access-name'`) and `isReservedAccessName(name)`**
+  (server-side, the open-pryv.io release after 2.0.0-rc.113). The server refuses, with 400 `invalid-operation` and
+  this `data.id`, the access names it gives a relationship's accesses (any `cmc-back-channel-...`, any
+  `cmc:<x>:<y>@<z>` / `cmc-member:<x>:<y>@<z>`) on `accesses.create`, an `accesses.update` changing the name, an
+  accept's `accessName` and an access request's `cmcInvites[].accessName`, for every token. `acceptInvite`,
+  `acceptMembership` and `requestAcceptUrl` given such an `accessName` now throw `CmcError`
+  `cmc-reserved-access-name` before anything is read or written; another name is sent as before. The README and
+  the typings (`pryv`'s `AuthRequestCmcInvite.accessName` too) document it, and the absent-resource answers the same
+  release gives an access that cannot read a relationship record (404 `unknown-resource`) or its channel streams
+  (400 `unknown-referenced-resource`, 404 on `streams.update`) where older cores answered 403 `forbidden`. No helper
+  read that 403.
 
 ### Fixed
 

@@ -1432,7 +1432,12 @@ declare module 'pryv' {
      * Name of the data grant the user mints when accepting the invite (1 to
      * 256 characters); unset, the grant takes the platform's default name.
      * Requires a core that supports it: an older core refuses the whole
-     * request with `400 invalid-parameters`.
+     * request with `400 invalid-parameters`. A name of the shapes the
+     * server gives a relationship's accesses (`cmc-back-channel-...`,
+     * `cmc:<x>:<y>@<z>`, `cmc-member:<x>:<y>@<z>`; `isReservedAccessName` of
+     * `@pryv/cmc`) refuses the whole request with `400 invalid-operation`,
+     * `data.id` `cmc-reserved-access-name` (the open-pryv.io release after
+     * 2.0.0-rc.113).
      */
     accessName?: string;
   };
