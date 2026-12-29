@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## @pryv/cmc 3.31.0 - 2026-12-29
+
+`@pryv/cmc` 3.31.0: `reachId` (needs open-pryv.io 2.0.0-rc.114), `errorIds.RESERVED_ACCESS_NAME` and
+`isReservedAccessName` with a client pre-check in the accept helpers, `listRelationships` keeps `features.reach`.
+Additive. `pryv`, `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` are unchanged at 3.26.0,
+`@pryv/delegation` at 3.24.0.
+
 ### Added
 
 - **`@pryv/cmc` `reachId(conn, relationshipEventId)`: the reach ids of one relationship** (open-pryv.io
