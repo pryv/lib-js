@@ -223,7 +223,7 @@ function isAppNestedPluginStream (streamId) {
  * so refuses as a name a client gives (`cmc-reserved-access-name`): any name
  * starting with `cmc-back-channel-`, and any `cmc:<x>:<y>@<z>` or
  * `cmc-member:<x>:<y>@<z>` (the default data grant name). Mirrors the
- * server's rule (the open-pryv.io release after 2.0.0-rc.114); an older core
+ * server's rule (open-pryv.io 2.0.0-rc.115); an older core
  * takes such a name, or answers `item-already-exists` when an access holds it.
  */
 function isReservedAccessName (name) {
@@ -2265,9 +2265,12 @@ async function turnReachOff (conn, params) {
  * the id of its record event (the `relationshipEventId` of
  * `listRelationships`). Calls the core's `cmc.reachId` method (open-pryv.io
  * 2.0.0-rc.114; `GET /{username}/cmc/reach/id` over HTTP) and resolves
- * `{ id, scope, reach, sameCore }`: the counterparty's roster id (`p` + 26
- * characters), the roster scope id (`g` + 26 characters), this side's reach
+ * `{ id, scope, state, delegable, reach, sameCore }`: the counterparty's roster
+ * id (`p` + 26 characters), the roster scope id (`g` + 26 characters), `state`
+ * (`active` | `ended`) and `delegable` as the roster computes them (from
+ * open-pryv.io 2.0.0-rc.115; absent from older cores), this side's reach
  * (always true today) and whether the counterparty is hosted on this core.
+ * An ended relationship whose reach is still true is answered: check `state`.
  * Hand `id` and `scope` to a tool that reaches the relationship
  * (`cmc.reachAccess`). The answer never carries an endpoint, a token, a
  * username, a host or a stream id, and the call creates no access.

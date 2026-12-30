@@ -22,7 +22,7 @@ Additive. `pryv`, `@pryv/socket.io`, `@pryv/monitor` and `@pryv/encryption` are 
   `cmc-reach-rate-limited` (the wait on `err.cause.innerObject.data.retryAfterSeconds`); other errors as is, among
   them `invalid-method` from an older core. Typings: `reachId`, `CmcReachIdEntry`. Additive.
 - **`@pryv/cmc` `errorIds.RESERVED_ACCESS_NAME` (`'cmc-reserved-access-name'`) and `isReservedAccessName(name)`**
-  (server-side, the open-pryv.io release after 2.0.0-rc.114). The server refuses, with 400 `invalid-operation` and
+  (server-side, open-pryv.io 2.0.0-rc.115). The server refuses, with 400 `invalid-operation` and
   this `data.id`, the access names it gives a relationship's accesses (any `cmc-back-channel-...`, any
   `cmc:<x>:<y>@<z>` / `cmc-member:<x>:<y>@<z>`) on `accesses.create`, an `accesses.update` changing the name, an
   accept's `accessName` and an access request's `cmcInvites[].accessName`, for every token. `acceptInvite`,
