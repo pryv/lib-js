@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Security
+
+- Lockfile: `ws` 8.23.1 to 8.23.4 (a transitive dependency of `socket.io-client` through `engine.io-client`), which
+  fixes four denial-of-service advisories in `ws`. No change to any package's own code or ranges.
+
 ## @pryv/cmc 3.31.0 - 2026-12-29
 
 `@pryv/cmc` 3.31.0: `reachId` (needs open-pryv.io 2.0.0-rc.114), `errorIds.RESERVED_ACCESS_NAME` and
